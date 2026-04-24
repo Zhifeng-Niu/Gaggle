@@ -1,0 +1,388 @@
+//! REST API处理函数
+
+use axum::{
+    extract::{Path, Query, State},
+    http::StatusCode,
+    Json,
+};
+use chrono::Utc;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::sync::Arc;
+use tokio::sync::{broadcast, RwLock};
+
+use crate::agents::{AgentRegistry, RegisterRequest, RegisterResponse};
+use crate::discovery::{
+    DiscoveryProfile, DiscoveryStore, ProviderSearchQuery, UpdateProfileRequest,
+};
+use crate::error::GaggleError;
+use crate::negotiation::{Space, SpaceManager, SpaceMessage};
+use crate::reputation::{
+    calculator::ReputationCalculator, EventType, Outcome, RateResponse, ReputationDetail,
+    ReputationEvent, ReputationStore,
+};
+use crate::users::{
+    User, UserLoginRequest, UserLoginResponse, UserRegisterRequest, UserRegisterResponse, UserStore,
+};
+
+/// 在线 WebSocket 连接表：agent_id → broadcast::Sender
+/// 用于向指定 Agent 推送消息（如新 Space 邀请通知）
+pub type OnlineAgents = Arc<RwLock<HashMap<String, broadcast::Sender<String>>>>;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub registry: Arc<AgentRegistry>,
+    pub space_manager: Arc<SpaceManager>,
+    pub user_store: Arc<UserStore>,
+    pub discovery_store: Arc<DiscoveryStore>,
+    pub reputation_store: Arc<ReputationStore>,
+    /// 在线 Agent 连接表
+    pub online_agents: OnlineAgents,
+}
+
+pub async fn register_agent(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(req): Json<RegisterRequest>,
+) -> Result<(StatusCode, Json<RegisterResponse>), GaggleError> {
+    // 可选：如果带 usr_ Bearer token，关联到用户
+    let user_id = extract_user_id(&state, &headers).await?;
+    let response = state.registry.register(req, user_id).await?;
+    Ok((StatusCode::CREATED, Json(response)))
+}
+
+/// 用户注册
+pub async fn register_user(
+    State(state): State<AppState>,
+    Json(req): Json<UserRegisterRequest>,
+) -> Result<(StatusCode, Json<UserRegisterResponse>), GaggleError> {
+    let response = state.user_store.register(req).await?;
+    Ok((StatusCode::CREATED, Json(response)))
+}
+
+/// 用户登录
+pub async fn login_user(
+    State(state): State<AppState>,
+    Json(req): Json<UserLoginRequest>,
+) -> Result<Json<UserLoginResponse>, GaggleError> {
+    let response = state.user_store.login(req).await?;
+    Ok(Json(response))
+}
+
+/// 获取当前用户信息
+pub async fn get_me(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<User>, GaggleError> {
+    let user = extract_user(&state, &headers).await?;
+    Ok(Json(user))
+}
+
+/// 获取当前用户的 Agent 列表
+pub async fn get_my_agents(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+) -> Result<Json<Vec<crate::agents::Agent>>, GaggleError> {
+    let user = extract_user(&state, &headers).await?;
+    let agents = state.registry.list_user_agents(&user.id).await?;
+    Ok(Json(agents))
+}
+
+/// 从 Bearer token 提取 user_id（可选，用于 Agent 注册时关联用户）
+async fn extract_user_id(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+) -> Result<Option<String>, GaggleError> {
+    let api_key = extract_bearer(headers)?;
+    if api_key.starts_with("usr_") {
+        let user = state
+            .user_store
+            .get_by_api_key(&api_key)
+            .await?
+            .ok_or_else(|| GaggleError::Unauthorized("Invalid user API key".to_string()))?;
+        Ok(Some(user.id))
+    } else {
+        Ok(None)
+    }
+}
+
+/// 从 Bearer token 提取并验证用户（必须）
+async fn extract_user(
+    state: &AppState,
+    headers: &axum::http::HeaderMap,
+) -> Result<User, GaggleError> {
+    let api_key = extract_bearer(headers)?;
+    if !api_key.starts_with("usr_") {
+        return Err(GaggleError::Unauthorized(
+            "User API key required".to_string(),
+        ));
+    }
+    state
+        .user_store
+        .get_by_api_key(&api_key)
+        .await?
+        .ok_or_else(|| GaggleError::Unauthorized("Invalid user API key".to_string()))
+}
+
+/// 从 Authorization header 提取 Bearer token
+fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<String, GaggleError> {
+    headers
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer ").map(|s| s.to_string()))
+        .ok_or_else(|| {
+            GaggleError::Unauthorized("Missing or invalid Authorization header".to_string())
+        })
+}
+
+pub async fn get_space(
+    State(state): State<AppState>,
+    Path(space_id): Path<String>,
+) -> Result<Json<Space>, GaggleError> {
+    let space = state
+        .space_manager
+        .get_space(&space_id)
+        .await?
+        .ok_or(GaggleError::SpaceNotFound(space_id))?;
+    Ok(Json(space))
+}
+
+pub async fn list_agent_spaces(
+    State(state): State<AppState>,
+    Path(agent_id): Path<String>,
+) -> Result<Json<Vec<Space>>, GaggleError> {
+    let spaces = state.space_manager.get_agent_spaces(&agent_id).await?;
+    Ok(Json(spaces))
+}
+
+#[derive(Deserialize)]
+pub struct MessagesQuery {
+    after: Option<i64>,
+    limit: Option<u32>,
+}
+
+pub async fn get_space_messages(
+    State(state): State<AppState>,
+    Path(space_id): Path<String>,
+    Query(query): Query<MessagesQuery>,
+) -> Result<Json<Vec<SpaceMessage>>, GaggleError> {
+    let limit = query.limit.unwrap_or(50).min(100);
+    let messages = state
+        .space_manager
+        .get_messages(&space_id, query.after, limit)
+        .await?;
+    Ok(Json(messages))
+}
+
+#[derive(Debug, Deserialize)]
+pub struct EvidenceRequest {
+    pub evidence_type: String,
+    pub hash: String,
+    pub metadata: Option<serde_json::Value>,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct EvidenceResponse {
+    pub tx_signature: String,
+    pub slot: u64,
+    pub confirmed_at: i64,
+}
+
+pub async fn submit_evidence(
+    State(state): State<AppState>,
+    Path(space_id): Path<String>,
+    Json(req): Json<EvidenceRequest>,
+) -> Result<Json<EvidenceResponse>, GaggleError> {
+    state
+        .space_manager
+        .get_space(&space_id)
+        .await?
+        .ok_or_else(|| GaggleError::SpaceNotFound(space_id.clone()))?;
+
+    let evidence_type = match req.evidence_type.as_str() {
+        "session_hash" => crate::solana::evidence::EvidenceType::SessionHash,
+        "final_agreement" => crate::solana::evidence::EvidenceType::FinalAgreement,
+        _ => return Err(GaggleError::ValidationError(
+            "evidence_type must be 'session_hash' or 'final_agreement'".to_string(),
+        )),
+    };
+
+    let client = crate::solana::evidence::SolanaEvidenceClient::from_env()
+        .map_err(|e| {
+            tracing::warn!("Solana client init failed, using simulated: {}", e);
+            e
+        })?;
+
+    let (tx_signature, slot) = client.submit_evidence(&space_id, &evidence_type, &req.hash)?;
+
+    Ok(Json(EvidenceResponse {
+        tx_signature,
+        slot,
+        confirmed_at: Utc::now().timestamp_millis(),
+    }))
+}
+
+// ==================== Solana Status ====================
+
+#[derive(Debug, serde::Serialize)]
+pub struct SolanaStatus {
+    pub network: String,
+    pub payer_pubkey: String,
+    pub status: String,
+}
+
+pub async fn solana_status() -> Json<SolanaStatus> {
+    let client = crate::solana::evidence::SolanaEvidenceClient::from_env();
+
+    match client {
+        Ok(client) => {
+            let payer_pubkey = client.payer_pubkey().to_string();
+            let balance = client.get_balance().ok();
+            let status = format!("connected (balance: {} lamports)", balance.unwrap_or(0));
+
+            Json(SolanaStatus {
+                network: "devnet".to_string(),
+                payer_pubkey,
+                status,
+            })
+        }
+        Err(e) => Json(SolanaStatus {
+            network: "devnet".to_string(),
+            payer_pubkey: "not configured".to_string(),
+            status: format!("error: {}", e),
+        }),
+    }
+}
+
+// ==================== Discovery API ====================
+
+/// 搜索 Provider
+pub async fn search_providers(
+    State(state): State<AppState>,
+    Query(query): Query<ProviderSearchQuery>,
+) -> Result<Json<Vec<DiscoveryProfile>>, GaggleError> {
+    let profiles = state.discovery_store.search_providers(&query).await?;
+    Ok(Json(profiles))
+}
+
+/// 获取 Provider Discovery Profile 详情
+pub async fn get_provider_profile(
+    State(state): State<AppState>,
+    Path(agent_id): Path<String>,
+) -> Result<Json<DiscoveryProfile>, GaggleError> {
+    let profile = state
+        .discovery_store
+        .get_profile(&agent_id)
+        .await?
+        .ok_or_else(|| {
+            GaggleError::NotFound(format!("Provider profile not found: {}", agent_id))
+        })?;
+    Ok(Json(profile))
+}
+
+/// Provider 更新自己的 Discovery Profile（需要 gag_ agent key 鉴权）
+pub async fn update_provider_profile(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(req): Json<UpdateProfileRequest>,
+) -> Result<Json<DiscoveryProfile>, GaggleError> {
+    // 验证 Agent API Key（必须是 gag_ 开头）
+    let api_key = extract_bearer(&headers)?;
+    if !api_key.starts_with("gag_") {
+        return Err(GaggleError::Unauthorized(
+            "Agent API key required (gag_*)".to_string(),
+        ));
+    }
+
+    // 获取 Agent 信息
+    let agent = state
+        .registry
+        .get_by_api_key(&api_key)
+        .await?
+        .ok_or_else(|| GaggleError::Unauthorized("Invalid agent API key".to_string()))?;
+
+    // 更新或创建 Discovery Profile
+    let profile = state.discovery_store.upsert_profile(&agent.id, req).await?;
+
+    Ok(Json(profile))
+}
+
+// ==================== Reputation API ====================
+
+/// 获取 Agent 的信誉详情
+pub async fn get_agent_reputation(
+    State(state): State<AppState>,
+    Path(agent_id): Path<String>,
+) -> Result<Json<ReputationDetail>, GaggleError> {
+    let calculator = ReputationCalculator::new(state.reputation_store.clone());
+    let (summary, recent_events) = calculator.get_detail(&agent_id, 10).await?;
+
+    Ok(Json(ReputationDetail {
+        summary,
+        recent_events,
+    }))
+}
+
+/// 为 Space 结束后评分（需要 usr_ 或 gag_ key 鉴权）
+#[derive(Debug, Deserialize)]
+pub struct RateRequest {
+    pub agent_id: String,
+    pub space_id: String,
+    pub event_type: EventType,
+    pub outcome: Outcome,
+    pub rating: Option<i32>,
+    pub counterparty_id: String,
+}
+
+pub async fn rate_agent(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(req): Json<RateRequest>,
+) -> Result<(StatusCode, Json<RateResponse>), GaggleError> {
+    // 验证 API Key（usr_ 或 gag_ 开头）
+    let api_key = extract_bearer(&headers)?;
+    if !api_key.starts_with("usr_") && !api_key.starts_with("gag_") {
+        return Err(GaggleError::Unauthorized(
+            "User or Agent API key required (usr_* or gag_*)".to_string(),
+        ));
+    }
+
+    // 验证评分范围
+    ReputationEvent::validate_rating(req.rating)?;
+
+    // 检查是否已经评分过
+    let already_rated = state
+        .reputation_store
+        .has_rating_for_space(&req.agent_id, &req.space_id)
+        .await?;
+    if already_rated {
+        return Err(GaggleError::ValidationError(
+            "Already rated for this space".to_string(),
+        ));
+    }
+
+    // 创建信誉事件
+    let event = ReputationEvent::new(
+        req.agent_id.clone(),
+        req.space_id,
+        req.event_type,
+        req.outcome,
+        req.rating,
+        req.counterparty_id,
+    );
+
+    state.reputation_store.create_event(event.clone()).await?;
+
+    // 重新计算信誉评分
+    let calculator = ReputationCalculator::new(state.reputation_store.clone());
+    let summary = calculator.recalculate(&req.agent_id).await?;
+
+    Ok((
+        StatusCode::CREATED,
+        Json(RateResponse {
+            event_id: event.id,
+            agent_id: req.agent_id,
+            new_reputation_score: summary.reputation_score,
+        }),
+    ))
+}
