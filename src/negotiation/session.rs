@@ -127,6 +127,7 @@ impl SpaceManager {
         req: CreateSpaceRequest,
     ) -> Result<Space, GaggleError> {
         let encryption_key = generate_key();
+        let space_type = req.space_type.unwrap_or(SpaceType::Bilateral);
 
         let space = Space::new(
             req.name,
@@ -134,6 +135,7 @@ impl SpaceManager {
             req.invitee_ids,
             req.context,
             encryption_key,
+            space_type,
         );
 
         sqlx::query(&format!(
@@ -194,18 +196,37 @@ impl SpaceManager {
     }
 
     pub async fn join_space(&self, agent: &Agent, space_id: &str) -> Result<Space, GaggleError> {
-        let mut space = self
-            .get_space(space_id)
+        // 使用事务 + SELECT FOR UPDATE 锁定行，防止并发 join 竞态
+        let mut tx = self.db.begin().await?;
+
+        let sql = format!("SELECT {SPACE_COLUMNS} FROM spaces WHERE id = $1 FOR UPDATE");
+        let mut space = sqlx::query(&sql)
+            .bind(space_id)
+            .fetch_optional(&mut *tx)
             .await?
+            .map(|row| map_space(&row))
             .ok_or_else(|| GaggleError::SpaceNotFound(space_id.to_string()))?;
 
         if !space.is_member(&agent.id) {
+            tx.rollback().await?;
             return Err(GaggleError::Forbidden(
                 "Agent not invited to this space".to_string(),
             ));
         }
 
+        // Space 已 active，且 agent 已经 join 过，直接返回成功
+        if space.status == SpaceStatus::Active {
+            tx.rollback().await?;
+            if space.joined_agent_ids.contains(&agent.id) {
+                return Ok(space);
+            }
+            return Err(GaggleError::SpaceClosed(
+                "Space is already active but agent hasn't joined".to_string(),
+            ));
+        }
+
         if space.status != SpaceStatus::Created {
+            tx.rollback().await?;
             return Err(GaggleError::SpaceClosed(
                 "Space is not in Created status".to_string(),
             ));
@@ -213,6 +234,7 @@ impl SpaceManager {
 
         // 如果已经 join 过，直接返回
         if space.joined_agent_ids.contains(&agent.id) {
+            tx.rollback().await?;
             return Ok(space);
         }
 
@@ -221,8 +243,7 @@ impl SpaceManager {
         space.updated_at = Utc::now().timestamp_millis();
 
         // 检查是否所有成员都已加入
-        let should_activate = space.all_joined();
-        if should_activate {
+        if space.all_joined() {
             space.activate();
         }
 
@@ -233,8 +254,10 @@ impl SpaceManager {
         .bind(serde_json::to_string(&space.status)?)
         .bind(space.updated_at)
         .bind(space_id)
-        .execute(&self.db)
+        .execute(&mut *tx)
         .await?;
+
+        tx.commit().await?;
 
         let mut spaces = self.spaces.write().await;
         spaces.insert(space.id.clone(), space.clone());

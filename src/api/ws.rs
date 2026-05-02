@@ -43,6 +43,8 @@ pub struct CreateSpacePayload {
     pub name: String,
     pub invitee_ids: Vec<String>,
     pub context: serde_json::Value,
+    #[serde(default)]
+    pub space_type: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -288,17 +290,34 @@ async fn handle_socket(socket: WebSocket, state: AppState, agent_id: String) {
             msg_result = receiver.next() => {
                 match msg_result {
                     Some(Ok(WsMessage::Text(text))) => {
-                        if let Err(e) = handle_ws_message(
+                        match handle_ws_message(
                             &text, &agent, &state
                         ).await {
-                            let error_msg = serde_json::to_string(&WsOutgoing::Error {
-                                space_id: None,
-                                payload: ErrorPayload {
-                                    code: "INTERNAL_ERROR".to_string(),
-                                    message: e.to_string(),
-                                },
-                            }).unwrap_or_default();
-                            let _ = sender.send(WsMessage::Text(error_msg)).await;
+                            Ok(new_space_ids) => {
+                                // 动态订阅新创建/加入的 space broadcast channels
+                                for space_id in new_space_ids {
+                                    if let Some(tx) = state.space_manager.get_broadcast_tx(&space_id).await {
+                                        let mt = merged_tx.clone();
+                                        tokio::spawn(async move {
+                                            let mut rx = tx.subscribe();
+                                            while let Ok(msg) = rx.recv().await {
+                                                let _ = mt.send(msg);
+                                            }
+                                        });
+                                        tracing::info!(space = %space_id, "Dynamically subscribed to space broadcast");
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                let error_msg = serde_json::to_string(&WsOutgoing::Error {
+                                    space_id: None,
+                                    payload: ErrorPayload {
+                                        code: "INTERNAL_ERROR".to_string(),
+                                        message: e.to_string(),
+                                    },
+                                }).unwrap_or_default();
+                                let _ = sender.send(WsMessage::Text(error_msg)).await;
+                            }
                         }
                     }
                     Some(Ok(WsMessage::Close(_))) | None => break,
@@ -333,16 +352,27 @@ async fn handle_ws_message(
     text: &str,
     agent: &Agent,
     state: &AppState,
-) -> Result<(), crate::error::GaggleError> {
+) -> Result<Vec<String>, crate::error::GaggleError> {
+    tracing::info!(agent = %agent.id, msg = %text.chars().take(80).collect::<String>(), "WS incoming");
+
     let ws_msg: WsIncoming = serde_json::from_str(text)
         .map_err(|e| crate::error::GaggleError::ValidationError(e.to_string()))?;
 
+    // 返回需要动态订阅的 space_id 列表
+    let mut new_space_ids: Vec<String> = Vec::new();
+
     match ws_msg {
         WsIncoming::CreateSpace { payload } => {
+            let space_type = payload
+                .space_type
+                .as_deref()
+                .and_then(|s| s.parse().ok());
+
             let req = crate::negotiation::CreateSpaceRequest {
                 name: payload.name,
                 invitee_ids: payload.invitee_ids.clone(),
                 context: payload.context,
+                space_type,
             };
 
             let space = state.space_manager.create_space(agent, req).await?;
@@ -360,13 +390,21 @@ async fn handle_ws_message(
                 let _ = tx.send(broadcast_msg.clone());
             }
 
-            // 主动推送给在线的 invitees
+            // 主动推送给在线的 creator 和 invitees
             let online = state.online_agents.read().await;
+            if let Some(tx) = online.get(&agent.id) {
+                let _ = tx.send(broadcast_msg.clone());
+            }
             for invitee_id in &payload.invitee_ids {
                 if let Some(tx) = online.get(invitee_id) {
+                    tracing::info!(invitee = %invitee_id, "Pushing space_created to invitee");
                     let _ = tx.send(broadcast_msg.clone());
+                } else {
+                    tracing::warn!(invitee = %invitee_id, "Invitee not online, skipping push");
                 }
             }
+
+            new_space_ids.push(space.id.clone());
         }
 
         WsIncoming::CreateRfp { payload } => {
@@ -401,13 +439,18 @@ async fn handle_ws_message(
                 let _ = tx.send(broadcast_msg.clone());
             }
 
-            // 主动推送给在线的 providers
+            // 主动推送给在线的 creator 和 providers
             let online = state.online_agents.read().await;
+            if let Some(tx) = online.get(&agent.id) {
+                let _ = tx.send(broadcast_msg.clone());
+            }
             for provider_id in &payload.provider_ids {
                 if let Some(tx) = online.get(provider_id) {
                     let _ = tx.send(broadcast_msg.clone());
                 }
             }
+
+            new_space_ids.push(space.id.clone());
         }
 
         WsIncoming::JoinSpace { payload } => {
@@ -427,6 +470,8 @@ async fn handle_ws_message(
             if let Some(tx) = state.space_manager.get_broadcast_tx(&space.id).await {
                 let _ = tx.send(broadcast_msg);
             }
+
+            new_space_ids.push(payload.space_id.clone());
         }
 
         WsIncoming::SendMessage { space_id, payload } => {
@@ -589,5 +634,5 @@ async fn handle_ws_message(
         }
     }
 
-    Ok(())
+    Ok(new_space_ids)
 }

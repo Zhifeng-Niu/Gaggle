@@ -126,13 +126,15 @@ async fn extract_user(
 
 /// 从 Authorization header 提取 Bearer token
 fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<String, GaggleError> {
-    headers
+    let token = headers
         .get("authorization")
         .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer ").map(|s| s.to_string()))
-        .ok_or_else(|| {
-            GaggleError::Unauthorized("Missing or invalid Authorization header".to_string())
-        })
+        .and_then(|v| v.strip_prefix("Bearer ").map(|s| s.to_string()));
+
+    match token {
+        Some(t) => Ok(t),
+        None => Ok(String::new()),
+    }
 }
 
 pub async fn get_space(

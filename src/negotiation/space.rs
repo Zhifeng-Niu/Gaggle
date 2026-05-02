@@ -32,6 +32,8 @@ pub enum SpaceType {
     Bilateral,
     /// 多方 RFP（1对N）
     Rfp,
+    /// 多方自由讨论（N对N，群聊式）
+    Multilateral,
 }
 
 impl std::str::FromStr for SpaceType {
@@ -41,6 +43,7 @@ impl std::str::FromStr for SpaceType {
         match s {
             "rfp" => Ok(SpaceType::Rfp),
             "bilateral" => Ok(SpaceType::Bilateral),
+            "multilateral" => Ok(SpaceType::Multilateral),
             _ => Err(format!("Unknown SpaceType: {}", s)),
         }
     }
@@ -51,6 +54,7 @@ impl SpaceType {
         match self {
             SpaceType::Bilateral => "bilateral",
             SpaceType::Rfp => "rfp",
+            SpaceType::Multilateral => "multilateral",
         }
     }
 
@@ -124,6 +128,7 @@ impl Space {
         invitee_ids: Vec<String>,
         context: JsonValue,
         encryption_key: String,
+        space_type: SpaceType,
     ) -> Self {
         let now = Utc::now().timestamp_millis();
         let mut agent_ids = vec![creator_id.clone()];
@@ -136,7 +141,7 @@ impl Space {
             agent_ids,
             joined_agent_ids: vec![creator_id], // creator 创建时即已加入
             status: SpaceStatus::Created,
-            space_type: SpaceType::Bilateral,
+            space_type,
             rfp_context: None,
             context,
             encryption_key,
@@ -326,6 +331,8 @@ pub struct CreateSpaceRequest {
     pub name: String,
     pub invitee_ids: Vec<String>,
     pub context: JsonValue,
+    #[serde(default)]
+    pub space_type: Option<SpaceType>,
 }
 
 /// Space消息请求
