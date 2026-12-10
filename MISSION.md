@@ -71,7 +71,7 @@ scripts/e2e_local.sh
 
 ## Termination
 
-- `program.md` 的 25 条全部勾选，并且最后一次部署在公网验证通过 → 把本文件 frontmatter 的 `status` 改为 `complete`
+- `program.md` 的 26 条全部勾选，并且最后一次部署在公网验证通过 → 把本文件 frontmatter 的 `status` 改为 `complete`
 - 或用户运行 `/odyssey-cancel`
 
 ## Arsenal
