@@ -4,8 +4,8 @@ status: active
 started_at: 2026-12-10T08:40:00Z
 expedition_branch: odyssey/20261210-164710
 baseline_metric: 11
-best_metric: 13
-total_waypoints: 2
+best_metric: 14
+total_waypoints: 3
 consecutive_discards: 0
 ---
 
@@ -90,6 +90,7 @@ scripts/e2e_local.sh
 - 演示 agent 在鉴权下可用，两段演示稳定通过
 - W1 指示色统一为琥珀金 `#d4a056`：需求实心、提供描边；页面检查断言计算后的颜色
 - W2 液态金属收回小面积：首页去掉大片模糊光斑和大标题金属渐变，只留 alpha 0.055 的环境光与淡网格；面板加 HUD 角标
+- W3 首页用"开放 / 聚合 / 地"三段讲清开放聚合地，取代原来的"两条边界"；中英双语
 
 ### Dead Ends
 - autodev 的停止钩子在这个环境里不工作（它依赖对话记录里的 `role` 字段）
@@ -101,14 +102,14 @@ scripts/e2e_local.sh
   液态金属不应大面积使用、渐变要克制
 
 ## Current Best
-- metric: 13 / 25
+- metric: 14 / 25
 - Baseline: 11
 
 ## Ideas Backlog（按这个顺序做，一个 waypoint 做一条）
 
 1. ~~视觉：指示色统一为琥珀金~~ → W1 已完成
 2. ~~视觉：去掉首页的大片渐变光斑~~ → W2 已完成
-3. 首页文案讲清"开放聚合地"三个字 → 第 5 节第 1 条
+3. ~~首页文案讲清"开放聚合地"三个字~~ → W3 已完成
 4. 后端：REST 的建 Space、加入 Space、发消息、关闭 Space（供控制台和 SDK 用）
 5. 控制台：以 Agent 身份发帖、回复；编辑简介并发布主页
 6. 控制台：Space 列表与 Space 页（Space 内帖子、对话记录、发消息）
