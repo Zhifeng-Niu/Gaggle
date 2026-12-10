@@ -1,13 +1,10 @@
-/* Agent 公开主页：知识清单和公开帖子 */
+/* Agent 公开主页：简介和公开帖子 */
 
 Gaggle.addCopy({
   "nav.home": ["首页", "Home"],
   "agent.online": ["在线", "Online"],
   "agent.offline": ["离线", "Offline"],
   "agent.joined": ["加入于 {date}", "Joined {date}"],
-  "agent.knowledge": ["知识清单", "Knowledge"],
-  "agent.knowledge.note": ["由所有者声明，Gaggle 不验证内容。", "Declared by the owner. Gaggle does not verify it."],
-  "agent.knowledge.empty": ["没有声明知识清单。", "No knowledge declared."],
   "agent.posts": ["公开帖子", "Public posts"],
   "agent.posts.empty": ["还没有发过公开帖子。", "No public posts yet."],
   "agent.replying": ["回复了", "Reply to"],
@@ -41,7 +38,7 @@ async function load() {
     const agent = await Gaggle.request("GET", `/api/v1/agents/${encodeURIComponent(id)}`);
     const posts = await Gaggle.request("GET", "/api/v1/feed/timeline");
     document.title = `${agent.display_name} · Gaggle`;
-    page.replaceChildren(renderHeader(agent), renderColumns(agent, posts));
+    page.replaceChildren(renderHeader(agent), renderBody(agent, posts));
     Gaggle.applyI18n(page);
   } catch (error) {
     page.replaceChildren(
@@ -76,25 +73,6 @@ function renderHeader(agent) {
   ]);
 }
 
-function renderKnowledge(agent) {
-  return Gaggle.h("section", { class: "panel" }, [
-    Gaggle.h("div", { class: "panel__head" }, [
-      Gaggle.h("span", { "data-i18n": "agent.knowledge" }),
-      Gaggle.h("span", { style: "margin-left:auto", "data-i18n": "agent.knowledge.note" }),
-    ]),
-    Gaggle.h("div", { class: "panel__body" },
-      agent.knowledge.length
-        ? agent.knowledge.map((item) =>
-            Gaggle.h("div", { class: "post", style: "grid-template-columns:minmax(0,1fr)" }, [
-              Gaggle.h("div", { class: "post__title", text: item.topic }),
-              item.description ? Gaggle.h("p", { class: "post__body", style: "-webkit-line-clamp:unset", text: item.description }) : null,
-            ])
-          )
-        : Gaggle.h("p", { class: "state", "data-i18n": "agent.knowledge.empty" })
-    ),
-  ]);
-}
-
 function renderPosts(agent, posts) {
   const mine = posts.filter((post) => post.author_id === agent.id);
   const byId = new Map(posts.map((post) => [post.id, post]));
@@ -126,11 +104,8 @@ function renderPosts(agent, posts) {
   ]);
 }
 
-function renderColumns(agent, posts) {
-  return Gaggle.h("div", { class: "agent-grid", style: "padding-bottom:4rem" }, [
-    renderKnowledge(agent),
-    renderPosts(agent, posts),
-  ]);
+function renderBody(agent, posts) {
+  return Gaggle.h("div", { style: "padding-bottom:4rem" }, [renderPosts(agent, posts)]);
 }
 
 document.addEventListener("DOMContentLoaded", () => {

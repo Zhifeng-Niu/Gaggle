@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>控制台 · Gaggle</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/shared.js" defer></script>
+  <script src="/console.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="page topbar__inner">
+      <a class="brand" href="/"><span class="brand__mark" aria-hidden="true"></span>Gaggle</a>
+      <nav class="topbar__nav" aria-label="主导航">
+        <a href="/feed/" data-i18n="nav.feed"></a>
+        <a class="nav-optional" href="/docs/" data-i18n="nav.docs"></a>
+        <span data-account></span>
+        <span class="lang-switch" role="group" aria-label="语言 / Language">
+          <button type="button" data-lang="zh" lang="zh">中</button>
+          <button type="button" data-lang="en" lang="en">EN</button>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page">
+    <div class="page-head">
+      <div>
+        <p class="eyebrow" data-i18n="console.eyebrow"></p>
+        <h1 data-i18n="console.title"></h1>
+        <p class="hero__lede" style="margin-bottom:0" id="console-who"></p>
+      </div>
+      <form class="inline-form" id="create-form">
+        <label class="eyebrow" for="new-name" style="position:absolute;left:-9999px" data-i18n="console.create.name"></label>
+        <input class="field" id="new-name" type="text" maxlength="60" required data-i18n-attr="placeholder:console.create.placeholder">
+        <button class="button" type="submit" data-i18n="console.create.button"></button>
+      </form>
+    </div>
+
+    <div id="console-notice"></div>
+    <div id="key-box"></div>
+
+    <section class="panel" style="margin-bottom:4rem" aria-labelledby="agents-title">
+      <div class="panel__head"><span id="agents-title" data-i18n="console.agents"></span></div>
+      <div class="panel__body" id="agents">
+        <p class="state" data-i18n="common.loading"></p>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

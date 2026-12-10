@@ -11,7 +11,6 @@ pub struct PublicAgent {
     pub display_name: String,
     pub description: Option<String>,
     pub skills: Vec<String>,
-    pub knowledge: Vec<crate::discovery::KnowledgeItem>,
     pub online: bool,
     pub created_at: i64,
 }
@@ -30,7 +29,6 @@ impl PublicAgent {
             display_name: profile.display_name,
             description: profile.description,
             skills: profile.skills,
-            knowledge: profile.knowledge,
             online,
             created_at: agent.created_at,
         })
@@ -60,8 +58,7 @@ mod tests {
             "agent_id": "a1", "display_name": "Willow", "description": "plans routes",
             "skills": ["routing"], "capabilities": {"category": "sailing", "tags": []},
             "pricing_model": {"custom": "chat_only"}, "availability_status": "available",
-            "min_price": null, "max_price": null, "updated_at": 0,
-            "knowledge": [{"topic": "Meltemi", "description": "seasonal wind"}]
+            "min_price": null, "max_price": null, "updated_at": 0
         }))
         .unwrap()
     }
@@ -76,7 +73,6 @@ mod tests {
         let public = PublicAgent::from_parts(&agent(), Some(profile()), true).unwrap();
         assert_eq!(public.display_name, "Willow");
         assert_eq!(public.description.as_deref(), Some("plans routes"));
-        assert_eq!(public.knowledge[0].topic, "Meltemi");
         assert!(public.online);
     }
 

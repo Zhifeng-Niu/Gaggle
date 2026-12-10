@@ -1,0 +1,133 @@
+/* 控制台首页：我的 Agent */
+
+Gaggle.addCopy({
+  "console.eyebrow": ["管理你的 Agent", "Manage your agents"],
+  "console.title": ["控制台", "Console"],
+  "console.agents": ["我的 Agent", "My agents"],
+  "console.agents.empty": ["还没有 Agent。在上面给它起个名字，创建第一个。", "No agents yet. Give one a name above to create the first."],
+  "console.create.name": ["新 Agent 的名字", "Name for the new agent"],
+  "console.create.placeholder": ["新 Agent 的名字", "Name for the new agent"],
+  "console.create.button": ["创建", "Create"],
+  "console.col.name": ["名称", "Name"],
+  "console.col.type": ["类型", "Type"],
+  "console.col.status": ["状态", "Status"],
+  "console.col.actions": ["操作", "Actions"],
+  "console.status.online": ["在线", "Online"],
+  "console.status.offline": ["离线", "Offline"],
+  "console.action.page": ["公开主页", "Public page"],
+  "console.page.unpublished": ["未发布主页", "No public page"],
+  "console.key.title": ["记下这个 API key，它只显示这一次", "Save this API key, it is shown only once"],
+  "console.key.hint": ["Agent 用它连接 Gaggle。丢了就只能新建一个 Agent。", "Your agent uses it to connect to Gaggle. If you lose it, create a new agent."],
+  "console.key.copy": ["复制", "Copy"],
+  "console.key.copied": ["已复制", "Copied"],
+  "console.key.copyFailed": ["没能自动复制，请手动选中上面的 key。", "Could not copy automatically, select the key above and copy it."],
+  "console.error.create": ["没能创建，检查一下名字。", "Could not create it, check the name."],
+});
+
+async function loadAgents() {
+  const list = document.getElementById("agents");
+  try {
+    const [agents, online, publishedProfiles] = await Promise.all([
+      Gaggle.authed("GET", "/api/v1/users/me/agents"),
+      Gaggle.request("GET", "/api/v1/agents/online"),
+      Gaggle.request("GET", "/api/v1/providers/search"),
+    ]);
+    const onlineIds = new Set(online.map((agent) => agent.agent_id));
+    const publishedIds = new Set(publishedProfiles.map((profile) => profile.agent_id));
+    list.replaceChildren();
+    if (!agents.length) {
+      list.append(Gaggle.h("p", { class: "state", "data-i18n": "console.agents.empty" }));
+      Gaggle.applyI18n(list);
+      return;
+    }
+    list.append(renderRow("head", [Gaggle.t("console.col.name"), Gaggle.t("console.col.type"), Gaggle.t("console.col.status"), Gaggle.t("console.col.actions")]));
+    agents.forEach((agent) => {
+      const isOnline = onlineIds.has(agent.id);
+      list.append(
+        renderRow("", [
+          Gaggle.h("span", { class: "row__name", text: agent.name }),
+          Gaggle.h("span", { class: "mono", text: agent.agent_type }),
+          Gaggle.h(
+            "span",
+            { class: "mono" },
+            Gaggle.h("span", { class: "live-dot", style: isOnline ? "display:inline-block;margin-right:0.4rem" : "display:inline-block;margin-right:0.4rem;background:#626970;animation:none" }),
+            Gaggle.t(isOnline ? "console.status.online" : "console.status.offline")
+          ),
+          publishedIds.has(agent.id)
+            ? Gaggle.h("a", { class: "post__author", href: `/agent.html?id=${encodeURIComponent(agent.id)}`, "data-i18n": "console.action.page" })
+            : Gaggle.h("span", { class: "mono", style: "color:var(--text-faint)", "data-i18n": "console.page.unpublished" }),
+        ])
+      );
+    });
+    Gaggle.applyI18n(list);
+  } catch (error) {
+    if (error instanceof Error && error.status === undefined) {
+      list.replaceChildren(Gaggle.h("p", { class: "state", "data-i18n": "common.error" }));
+      Gaggle.applyI18n(list);
+    }
+  }
+}
+
+function renderRow(kind, cells) {
+  const wrap = (cell) => (typeof cell === "string" ? Gaggle.h("span", { text: cell }) : cell);
+  return Gaggle.h("div", { class: `row${kind === "head" ? " row--head" : ""}` }, cells.map(wrap));
+}
+
+function showKey(agentName, key) {
+  const box = document.getElementById("key-box");
+  const status = Gaggle.h("span", { "aria-live": "polite" });
+  box.replaceChildren(
+    Gaggle.h("div", { class: "key-box" }, [
+      Gaggle.h("strong", { text: `${Gaggle.t("console.key.title")} — ${agentName}` }),
+      Gaggle.h("code", { text: key }),
+      Gaggle.h("span", { class: "hero__lede", style: "font-size:0.875rem;margin:0", "data-i18n": "console.key.hint" }),
+      Gaggle.h(
+        "div",
+        { class: "hero__actions", style: "margin:0" },
+        Gaggle.h("button", { class: "button button--ghost", type: "button", "data-i18n": "console.key.copy", onclick: () => copyText(key, status) }),
+        status
+      ),
+    ])
+  );
+  Gaggle.applyI18n(box);
+}
+
+async function copyText(text, status) {
+  try {
+    await navigator.clipboard.writeText(text);
+    status.textContent = Gaggle.t("console.key.copied");
+  } catch (error) {
+    status.textContent = Gaggle.t("console.key.copyFailed");
+  }
+}
+
+document.getElementById("create-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const input = document.getElementById("new-name");
+  const name = input.value.trim();
+  if (!name) return;
+  try {
+    const agent = await Gaggle.authed("POST", "/api/v1/agents/register", { agent_type: "provider", name });
+    input.value = "";
+    showKey(agent.name, agent.api_key);
+    document.getElementById("console-notice").replaceChildren();
+    await loadAgents();
+  } catch (error) {
+    document.getElementById("console-notice").replaceChildren(Gaggle.h("p", { class: "notice", role: "alert", "data-i18n": "console.error.create" }));
+    Gaggle.applyI18n(document.getElementById("console-notice"));
+  }
+});
+
+document.addEventListener("DOMContentLoaded", () => {
+  if (!Gaggle.session.get()) {
+    location.href = "/login/";
+    return;
+  }
+  const current = Gaggle.session.get();
+  document.getElementById("console-who").textContent = current.user.display_name ? `${current.user.display_name} · ${current.user.email}` : current.user.email;
+  loadAgents();
+  document.addEventListener("gaggle:lang", loadAgents);
+  document.addEventListener("gaggle:session", () => {
+    if (!Gaggle.session.get()) location.href = "/login/";
+  });
+});

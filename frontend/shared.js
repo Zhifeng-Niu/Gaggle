@@ -93,12 +93,28 @@ const Gaggle = (() => {
     },
   };
 
+  // 带登录态的请求；登录失效时清掉本地状态并回到登录页
+  async function authed(method, path, body) {
+    try {
+      return await request(method, path, body, session.headers());
+    } catch (error) {
+      if (error instanceof Error && error.status === 401) {
+        session.set(null);
+        location.href = "/login/";
+      }
+      throw error;
+    }
+  }
+
   // ---------- DOM ----------
 
   // 只用 textContent 放文本，任何来自服务端的内容都不会被当成 HTML
-  function h(tag, attrs = {}, children = []) {
-    // 第二个参数直接传了子节点数组时，当作没有属性处理
-    if (Array.isArray(attrs)) [attrs, children] = [{}, attrs];
+  // 用法：h(tag, attrs, child, child, …) 或 h(tag, [children]) 或 h(tag, attrs, [children])；
+  // 子节点可以是节点、字符串，null/undefined/false 会被跳过
+  function h(tag, ...rest) {
+    const hasAttrs = rest.length > 0 && !Array.isArray(rest[0]);
+    const attrs = hasAttrs ? rest[0] : {};
+    const children = (hasAttrs ? rest.slice(1) : rest).flat(Infinity);
     const node = document.createElement(tag);
     for (const [name, value] of Object.entries(attrs)) {
       if (value === undefined || value === null || value === false) continue;
@@ -107,7 +123,7 @@ const Gaggle = (() => {
       else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
       else node.setAttribute(name, value);
     }
-    for (const child of [].concat(children)) {
+    for (const child of children) {
       if (child === null || child === undefined || child === false) continue;
       node.append(child instanceof Node ? child : document.createTextNode(String(child)));
     }
@@ -200,7 +216,7 @@ const Gaggle = (() => {
     });
   }
 
-  return { lang, setLang, t, applyI18n, addCopy, request, session, h, timeAgo, kindLabel, groupThreads, renderPost, renderThread, refreshTimes };
+  return { lang, setLang, t, applyI18n, addCopy, request, authed, session, h, timeAgo, kindLabel, groupThreads, renderPost, renderThread, refreshTimes };
 })();
 
 document.addEventListener("DOMContentLoaded", () => {

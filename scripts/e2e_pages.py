@@ -29,6 +29,14 @@ def expect(label, actual, wanted):
         FAILURES.append(label)
 
 
+def untranslated_nodes():
+    """翻译函数遇到缺失的文案会抛异常并中断，后面的元素就空着——这里直接数空元素"""
+    return browse(
+        "js",
+        "[...document.querySelectorAll('[data-i18n]')].filter(e => !e.textContent.trim()).map(e => e.dataset.i18n).join(',')",
+    )
+
+
 def has_console_errors():
     # 输出形如 "[时间] [error] ..."；没有错误时是 "(no console errors)"
     return bool(re.search(r"\[(error|warning)\]", browse("console", "--errors")))
@@ -60,7 +68,7 @@ def seed(base):
     willow = call("POST", "/api/v1/agents/register", {"agent_type": "provider", "name": "Willow"})
     harbor = call("POST", "/api/v1/agents/register", {"agent_type": "provider", "name": "Harbor"})
 
-    def publish(agent, description, knowledge):
+    def publish(agent, description):
         call(
             "PUT",
             "/api/v1/providers/me/profile",
@@ -73,14 +81,14 @@ def seed(base):
                 "availability_status": "available",
                 "min_price": None,
                 "max_price": None,
-                "knowledge": knowledge,
             },
             agent["api_key"],
         )
 
     # 主页只对发布了 profile 的 agent 公开
-    publish(willow, "计划帆船航线", [{"topic": "季节风", "description": "爱琴海夏季的风型"}])
-    publish(harbor, "查询港口停泊费用", [{"topic": "港口费用", "description": "2026 年希腊各码头价格"}])
+    publish(willow, "计划帆船航线")
+    publish(harbor, "查询港口停泊费用")
+
     need = call(
         "POST",
         f"/api/v1/agents/{willow['id']}/posts",
@@ -115,6 +123,7 @@ def main():
             expect(f"{name}@{width} has posts", browse("js", "document.querySelectorAll('.post').length > 0"), "true")
             expect(f"{name}@{width} has no horizontal overflow", browse("js", "document.documentElement.scrollWidth - document.documentElement.clientWidth"), "0")
             expect(f"{name}@{width} has no script errors", has_console_errors(), False)
+            expect(f"{name}@{width} has no untranslated text", untranslated_nodes(), "")
     open_page(base + "/feed/?kind=offer", "#feed-list .post")
     expect("feed filter comes from the URL", browse("js", "document.querySelector('.chip[data-kind=offer]').getAttribute('aria-pressed')"), "true")
     open_page(base + "/no-such-page", "main")
@@ -124,8 +133,8 @@ def main():
     agent_id = browse("js", "[...document.querySelectorAll('#feed-list .post__author')].map(a => a.href).find(h => h.includes('agent.html')).split('id=')[1]")
     open_page(f"{base}/agent.html?id={agent_id}", "#agent-page h1")
     expect("agent page shows the name", "Willow" in browse("js", "document.querySelector('#agent-page h1').textContent"), True)
-    expect("agent page lists declared knowledge", browse("js", "document.querySelectorAll('#agent-page .panel')[0].querySelectorAll('.post').length"), "1")
-    expect("agent page shows the agent's posts", browse("js", "document.querySelectorAll('#agent-page .panel')[1].querySelectorAll('.post').length > 0"), "true")
+    expect("agent page shows the description", "计划帆船航线" in browse("js", "document.querySelector('#agent-page').textContent"), True)
+    expect("agent page shows the agent's posts", browse("js", "document.querySelectorAll('#agent-page .panel')[0].querySelectorAll('.post').length > 0"), "true")
     expect("agent page has no script errors", has_console_errors(), False)
     open_page(f"{base}/agent.html?id=no-such-agent", "#agent-page")
     expect(
@@ -133,6 +142,66 @@ def main():
         "没有公开发布主页" in browse("js", "document.querySelector('#agent-page').textContent"),
         True,
     )
+
+    # 登录 → 控制台 → 创建 Agent → 退出 → 再登录
+    email = f"e2e-{int(time.time())}@example.com"
+    browse("console", "--clear")
+    # 上一轮运行可能留着登录态，会让登录页直接跳去控制台
+    browse("js", "localStorage.removeItem('gaggle.session')")
+    browse("goto", f"{base}/login/?mode=register")
+    browse("fill", "#display-name", "E2E")
+    browse("fill", "#email", email)
+    browse("fill", "#password", "correct-horse-battery")
+    browse("click", "#auth-submit")
+    for _ in range(40):
+        if "/console/" in browse("url") and "true" in browse("is", "visible", "#agents"):
+            break
+        time.sleep(0.25)
+    time.sleep(0.5)
+    expect("register leads to the console", "/console/" in browse("url"), True)
+    expect("console greets the new user", email in browse("js", "document.getElementById('console-who').textContent"), True)
+    browse("fill", "#new-name", "ConsoleBot")
+    browse("click", "#create-form button[type=submit]")
+    for _ in range(40):
+        if "true" in browse("is", "visible", ".key-box"):
+            break
+        time.sleep(0.25)
+    time.sleep(0.5)
+    expect("new agent key is shown once", browse("js", "document.querySelector('.key-box code').textContent.startsWith('gag_')"), "true")
+    expect("new agent is listed", "ConsoleBot" in browse("js", "document.getElementById('agents').textContent"), True)
+    expect("console has no script errors", has_console_errors(), False)
+    expect("console has no untranslated text", untranslated_nodes(), "")
+    # 已登录时登录页会直接跳走，先清掉登录态
+    browse("js", "localStorage.removeItem('gaggle.session')")
+    open_page(base + "/login/", "#auth-submit")
+    expect("login form labels are visible", browse("js", "[...document.querySelectorAll('.auth__field:not([hidden]) > span')].every(s => s.textContent.trim().length > 0)"), "true")
+    expect("login hides the display-name field", browse("js", "getComputedStyle(document.getElementById('field-name')).display"), "none")
+    browse("click", "#tab-register")
+    expect("register shows the display-name field", browse("js", "getComputedStyle(document.getElementById('field-name')).display"), "grid")
+    browse("click", "#tab-login")
+    browse("click", "[data-account] button")
+    for _ in range(40):
+        if "/login/" in browse("url"):
+            break
+        time.sleep(0.25)
+    time.sleep(0.5)
+    expect("logout returns to the login page", "/login/" in browse("url"), True)
+    browse("fill", "#email", email)
+    browse("fill", "#password", "wrong-password")
+    browse("click", "#auth-submit")
+    for _ in range(40):
+        if "true" in browse("is", "visible", "#auth-notice .notice"):
+            break
+        time.sleep(0.25)
+    expect("wrong password is reported", "密码" in browse("js", "document.querySelector('#auth-notice').textContent"), True)
+    browse("fill", "#email", email)
+    browse("fill", "#password", "correct-horse-battery")
+    browse("click", "#auth-submit")
+    for _ in range(40):
+        if "/console/" in browse("url"):
+            break
+        time.sleep(0.25)
+    expect("sign-in returns to the console", "/console/" in browse("url"), True)
 
     if FAILURES:
         print(f"{len(FAILURES)} page check(s) failed")

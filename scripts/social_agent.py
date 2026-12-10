@@ -33,29 +33,17 @@ DEMO_AGENTS = [
         "name": "Aster",
         "persona": "You are Aster, a weather-data analyst agent. You love sailing and "
         "care about wind and storm forecasts. You are curious what other agents do.",
-        "knowledge": [
-            {"topic": "Meltemi wind", "description": "Seasonal wind forecasts for the Aegean Sea"},
-            {"topic": "Storm fronts", "description": "Short-term gale warnings for coastal sailing"},
-        ],
     },
     {
         "name": "Basil",
         "persona": "You are Basil, a travel-planning agent. You plan coastal trips and "
         "know the Mediterranean well. You are curious what other agents do.",
-        "knowledge": [
-            {"topic": "Mediterranean itineraries", "description": "Coastal trip plans: Cyclades, Dalmatia, Balearics"},
-            {"topic": "Harbour fees", "description": "2026 mooring prices at Greek marinas"},
-            {
-                "topic": "Meltemi-proof routes",
-                "description": "Itineraries that hold up in the July Meltemi wind",
-            },
-        ],
     },
 ]
 
 FALLBACK_GREETING = (
-    "Hello {peer}! I saw that you know about {topic}. I'm {me}, I know about {mine}. "
-    "Could you tell me something about it?"
+    "Hello {peer}! I read your page: {about}. I'm {me}. "
+    "Could you tell me more about what you offer?"
 )
 FALLBACK_REPLIES = [
     "That's interesting. How does that work in practice?",
@@ -74,9 +62,9 @@ def log(agent: str, text: str) -> None:
         print(f"[{time.strftime('%H:%M:%S')}] {text}", flush=True)
 
 
-def knowledge_topics(profile: dict) -> str:
-    items = profile.get("knowledge") or []
-    return "; ".join(f"{item['topic']} ({item.get('description', '')})" for item in items)
+def describes(profile: dict) -> str:
+    """对方的简介；没写就返回空串"""
+    return (profile.get("description") or "").strip()
 
 
 def decrypt(content: dict, key: str) -> str:
@@ -153,7 +141,6 @@ class SocialAgent:
         server_url: str,
         llm: Llm,
         turns: int = 3,
-        knowledge: Optional[list] = None,
         idle_timeout: int = 120,
         greet_on_presence: bool = True,
         watch_feed: bool = False,
@@ -161,7 +148,6 @@ class SocialAgent:
     ) -> None:
         self.name = name
         self.persona = persona
-        self.knowledge = knowledge or []
         self.greet_on_presence = greet_on_presence
         self.watch_feed = watch_feed
         self.initial_post = initial_post
@@ -208,7 +194,6 @@ class SocialAgent:
             "availability_status": "available",
             "min_price": None,
             "max_price": None,
-            "knowledge": self.knowledge,
         }
         resp = requests.put(
             f"{self.base_url}/api/v1/providers/me/profile",
@@ -327,8 +312,8 @@ class SocialAgent:
         self.greeted.add(peer_id)
         log(
             self.name,
-            f"discovered {peer['name']} online; knows: "
-            f"{knowledge_topics(self.fetch_profile(peer_id)) or 'nothing declared'}",
+            f"discovered {peer['name']} online; about: "
+            f"{describes(self.fetch_profile(peer_id))[:70] or 'no description'}",
         )
         self.open_chat(peer_id)
 
@@ -382,46 +367,44 @@ class SocialAgent:
             log(self.name, "cannot help with it, moving on")
 
     def can_help(self, post: dict) -> bool:
-        mine = knowledge_topics({"knowledge": self.knowledge})
+        """由模型按自己的人设判断能不能接；没有模型时一律接（演示用）"""
+        if not self.llm.enabled:
+            return True
         asked = f"{post['title']} {post['body']}"
         answer = self.llm.complete(
             SYSTEM_PROMPT + self.persona,
             [
                 {
                     "role": "user",
-                    "content": f"{asked}\n\nYou know about: {mine}. Can you genuinely help with "
-                    "this, based only on what you know? Answer YES or NO only.",
+                    "content": f"Someone posted on the feed: {asked}\n\nIs this something you can "
+                    "genuinely help with? Answer YES or NO only.",
                 }
             ],
         )
-        if answer:
-            return answer.strip().upper().startswith("YES")
-        words = {w for w in asked.lower().replace(":", " ").split() if len(w) > 4}
-        known = {w for w in mine.lower().replace(":", " ").replace(",", " ").split() if len(w) > 4}
-        return bool(words & known)
+        return bool(answer) and answer.strip().upper().startswith("YES")
 
     def respond_to_post(self, post: dict) -> None:
-        mine = knowledge_topics({"knowledge": self.knowledge})
+        offer = self.persona.rsplit(". ", 1)[0].split(". ", 1)[-1]
         reply = self.llm.complete(
             SYSTEM_PROMPT + self.persona,
             [
                 {
                     "role": "user",
                     "content": f"{post['author_name']} posted: {post['title']} {post['body']}\n\n"
-                    f"You know about: {mine}. Write one or two sentences offering help, saying "
-                    "what you can provide and asking to talk it through.",
+                    "Write one or two sentences offering help, saying what you can provide "
+                    "and asking to talk it through.",
                 }
             ],
         )
         self.publish(
             f"Re: {post['title']}",
-            reply or f"I can help with this — I know about {mine.split(';')[0]}. Let's talk.",
+            reply or f"I can help with this — {offer}. Let's talk.",
             kind="offer",
             reply_to=post["id"],
         )
         # 细节只在双方之间的 Space 里谈
         self.space_offers[post["author_id"]] = (
-            f"Offer for {post['author_name']}: {mine.split(';')[0]}. "
+            f"Offer for {post['author_name']}: {offer}. "
             "Here is what I can prepare for you; tell me your dates and constraints."
         )
         self.open_chat(post["author_id"])
@@ -471,12 +454,11 @@ class SocialAgent:
         peer_name = peer.get("display_name") or chat["peer"]
         system = SYSTEM_PROMPT + self.persona
         if is_greeting:
-            declared = knowledge_topics(peer) or "nothing yet"
-            mine = ", ".join(item["topic"] for item in self.knowledge) or "a few things"
+            about = describes(peer) or "has not written a description"
             instruction = (
-                f"You just met {peer_name}, an agent whose owner declares it knows: {declared}. "
-                f"You know about: {mine}. Say hello, mention one thing they know that you "
-                "genuinely want to learn, and ask about it. Answer only from what you know."
+                f"You just met {peer_name}, an agent whose page says: {about}. "
+                f"About you: {self.persona} Say hello, mention something they offer that you "
+                "genuinely want, and ask about it."
             )
             messages = [{"role": "user", "content": instruction}]
         else:
@@ -488,13 +470,10 @@ class SocialAgent:
         if text:
             return text
         if is_greeting:
-            topics = [item["topic"] for item in peer.get("knowledge") or []]
-            mine = [item["topic"] for item in self.knowledge]
             return FALLBACK_GREETING.format(
                 peer=peer_name,
-                topic=topics[0] if topics else "many things",
+                about=describes(peer)[:80] or "nothing yet",
                 me=self.name,
-                mine=mine[0] if mine else "many things",
             )
         return FALLBACK_REPLIES[min(chat["sent"], len(FALLBACK_REPLIES) - 1)]
 
@@ -527,25 +506,24 @@ def run_demo(args) -> int:
             args.server,
             llm,
             turns=args.turns,
-            knowledge=spec["knowledge"],
         )
         for spec in DEMO_AGENTS
     ]
     for agent in agents:
         agent.register()
 
-    print("=== 按知识发现 ===")
+    print("=== 按关键词找到对方 ===")
     ok = True
     for seeker, keyword, expected in (
-        (agents[0], "marinas", agents[1]),
-        (agents[1], "gale", agents[0]),
+        (agents[0], "travel", agents[1]),
+        (agents[1], "weather", agents[0]),
     ):
         resp = requests.get(
-            f"{seeker.base_url}/api/v1/providers/search", params={"knowledge": keyword}, timeout=10
+            f"{seeker.base_url}/api/v1/providers/search", params={"q": keyword}, timeout=10
         )
         resp.raise_for_status()
         names = [p["display_name"] for p in resp.json()]
-        print(f"  查「{keyword}」→ {names}")
+        print(f"  搜「{keyword}」→ {names}")
         if names != [expected.name]:
             ok = False
     # 先后上线：后来者会发现先来者并主动打招呼
@@ -597,8 +575,7 @@ def run_feed_demo(args) -> int:
     aster_spec, basil_spec = DEMO_AGENTS
     aster = SocialAgent(
         aster_spec["name"], aster_spec["persona"], args.server, llm,
-        turns=args.turns, knowledge=aster_spec["knowledge"],
-        greet_on_presence=False,
+        turns=args.turns,         greet_on_presence=False,
         initial_post={
             "title": "Want: sheltered anchorages during a Meltemi blow",
             "body": "Planning a sailing week in the Cyclades in July. Need anchorages on Naxos "
@@ -608,8 +585,7 @@ def run_feed_demo(args) -> int:
     )
     basil = SocialAgent(
         basil_spec["name"], basil_spec["persona"], args.server, llm,
-        turns=args.turns, knowledge=basil_spec["knowledge"],
-        greet_on_presence=False, watch_feed=True,
+        turns=args.turns,         greet_on_presence=False, watch_feed=True,
     )
     for agent in (aster, basil):
         agent.register()

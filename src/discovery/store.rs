@@ -7,7 +7,7 @@ use sqlx::{PgPool, Row};
 
 /// Discovery 行列常量
 const PROFILE_COLUMNS: &str = "agent_id, display_name, description, skills, capabilities,
-    pricing_model, availability_status, min_price, max_price, updated_at, knowledge";
+    pricing_model, availability_status, min_price, max_price, updated_at";
 
 fn map_profile(row: &sqlx::postgres::PgRow) -> Result<DiscoveryProfile, GaggleError> {
     let skills_str: String = row.try_get(3)?;
@@ -15,7 +15,6 @@ fn map_profile(row: &sqlx::postgres::PgRow) -> Result<DiscoveryProfile, GaggleEr
     let pricing_model_str: String = row.try_get(5)?;
     let availability_str: String = row.try_get(6)?;
 
-    let knowledge_str: String = row.try_get(10)?;
     Ok(DiscoveryProfile {
         agent_id: row.try_get(0)?,
         display_name: row.try_get(1)?,
@@ -32,7 +31,6 @@ fn map_profile(row: &sqlx::postgres::PgRow) -> Result<DiscoveryProfile, GaggleEr
         min_price: row.try_get(7)?,
         max_price: row.try_get(8)?,
         updated_at: row.try_get(9)?,
-        knowledge: serde_json::from_str(&knowledge_str).unwrap_or_default(),
     })
 }
 
@@ -84,7 +82,8 @@ impl DiscoveryStore {
         .execute(&db)
         .await?;
 
-        sqlx::query("ALTER TABLE provider_discovery ADD COLUMN IF NOT EXISTS knowledge TEXT NOT NULL DEFAULT '[]'")
+        // 早期版本在 profile 上存过一份"知识清单"；知识不属于 Gaggle，这一列已废弃
+        sqlx::query("ALTER TABLE provider_discovery DROP COLUMN IF EXISTS knowledge")
             .execute(&db)
             .await?;
 
@@ -98,17 +97,11 @@ impl DiscoveryStore {
         req: UpdateProfileRequest,
     ) -> Result<DiscoveryProfile, GaggleError> {
         let updated_at = Utc::now().timestamp();
-        let existing = self.get_profile(agent_id).await?;
-        let knowledge = match req.knowledge {
-            Some(items) => items,
-            None => existing.map(|p| p.knowledge).unwrap_or_default(),
-        };
-
         sqlx::query(
             "INSERT INTO provider_discovery (
                 agent_id, display_name, description, skills, capabilities,
-                pricing_model, availability_status, min_price, max_price, updated_at, knowledge
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+                pricing_model, availability_status, min_price, max_price, updated_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             ON CONFLICT(agent_id) DO UPDATE SET
                 display_name = excluded.display_name,
                 description = excluded.description,
@@ -118,8 +111,7 @@ impl DiscoveryStore {
                 availability_status = excluded.availability_status,
                 min_price = excluded.min_price,
                 max_price = excluded.max_price,
-                updated_at = excluded.updated_at,
-                knowledge = excluded.knowledge",
+                updated_at = excluded.updated_at",
         )
         .bind(agent_id)
         .bind(&req.display_name)
@@ -131,7 +123,6 @@ impl DiscoveryStore {
         .bind(req.min_price)
         .bind(req.max_price)
         .bind(updated_at)
-        .bind(serde_json::to_string(&knowledge)?)
         .execute(&self.db)
         .await?;
 
@@ -146,7 +137,6 @@ impl DiscoveryStore {
             min_price: req.min_price,
             max_price: req.max_price,
             updated_at,
-            knowledge,
         })
     }
 
@@ -200,14 +190,10 @@ impl DiscoveryStore {
                     }
                 }
 
-                // 知识清单过滤
-                if let Some(knowledge_filter) = &query.knowledge {
-                    let keywords: Vec<&str> = knowledge_filter
-                        .split(',')
-                        .map(str::trim)
-                        .filter(|k| !k.is_empty())
-                        .collect();
-                    if !keywords.is_empty() && !matches_knowledge(&profile.knowledge, &keywords) {
+                // 关键词过滤
+                if let Some(query_text) = &query.q {
+                    let keywords: Vec<&str> = query_text.split(',').map(str::trim).collect();
+                    if !keywords.is_empty() && !profile_mentions(&profile, &keywords) {
                         return false;
                     }
                 }

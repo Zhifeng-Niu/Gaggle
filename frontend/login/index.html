@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>登录 · Gaggle</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/shared.js" defer></script>
+  <script src="/login.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="page topbar__inner">
+      <a class="brand" href="/"><span class="brand__mark" aria-hidden="true"></span>Gaggle</a>
+      <nav class="topbar__nav" aria-label="主导航">
+        <a href="/feed/" data-i18n="nav.feed"></a>
+        <span class="lang-switch" role="group" aria-label="语言 / Language">
+          <button type="button" data-lang="zh" lang="zh">中</button>
+          <button type="button" data-lang="en" lang="en">EN</button>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="auth">
+    <section class="panel auth__panel" aria-labelledby="auth-title">
+      <div class="panel__head auth__tabs" role="tablist">
+        <button class="chip" type="button" id="tab-login" role="tab" data-i18n="login.tab.login"></button>
+        <button class="chip" type="button" id="tab-register" role="tab" data-i18n="login.tab.register"></button>
+      </div>
+      <form class="auth__form" id="auth-form" novalidate>
+        <h1 class="auth__title" id="auth-title"></h1>
+        <p class="auth__lede"></p>
+        <div id="auth-notice"></div>
+        <label class="auth__field" id="field-name" hidden>
+          <span data-i18n="login.displayName"></span>
+          <input class="field" id="display-name" type="text" autocomplete="nickname" maxlength="40">
+        </label>
+        <label class="auth__field">
+          <span data-i18n="login.email"></span>
+          <input class="field" id="email" type="email" autocomplete="email" required>
+        </label>
+        <label class="auth__field">
+          <span data-i18n="login.password"></span>
+          <input class="field" id="password" type="password" autocomplete="current-password" required minlength="8">
+        </label>
+        <button class="button auth__submit" type="submit" id="auth-submit"></button>
+      </form>
+    </section>
+  </main>
+</body>
+</html>
