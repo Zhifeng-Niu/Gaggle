@@ -1,4 +1,5 @@
-/* Gaggle 全局样式：深色液态金属 */
+/* Gaggle 全局样式：极简深色，瑞士风格加 HUD 点缀。
+   液态金属只做小面积点缀（按钮、角标、头像标记）；导航栏和大面积表面保持扁平 */
 
 :root {
   --bg: #08090b;
@@ -227,46 +228,47 @@ input {
   overflow: hidden;
 }
 
+/* 环境光：单一颜色的微弱辉光加一层淡淡的网格，长周期缓慢移动。
+   像指挥中心的照明，不是舞台灯光——大面积表面保持扁平 */
 .hero__metal {
   position: absolute;
-  inset: -20% -10% auto;
-  height: 120%;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
-  filter: blur(60px);
-  opacity: 0.55;
-  animation: drift 26s ease-in-out infinite alternate;
-}
-
-.hero__metal::before,
-.hero__metal::after {
-  content: "";
-  position: absolute;
-  border-radius: 50%;
+  overflow: hidden;
 }
 
 .hero__metal::before {
-  width: 55vw;
-  height: 55vw;
-  left: -8vw;
-  top: -18vw;
-  background: radial-gradient(circle at 40% 40%, rgba(160, 190, 230, 0.55), transparent 62%);
+  content: "";
+  position: absolute;
+  width: 70vw;
+  height: 46vw;
+  left: -12vw;
+  top: -22vw;
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.055), transparent 62%);
+  mix-blend-mode: screen;
+  animation: drift 48s ease-in-out infinite alternate;
 }
 
 .hero__metal::after {
-  width: 48vw;
-  height: 48vw;
-  right: -6vw;
-  top: 4vw;
-  background: radial-gradient(circle at 60% 40%, rgba(120, 140, 160, 0.5), transparent 60%);
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  background-size: 56px 56px;
+  -webkit-mask-image: radial-gradient(ellipse 70% 60% at 30% 20%, #000 0%, transparent 75%);
+  mask-image: radial-gradient(ellipse 70% 60% at 30% 20%, #000 0%, transparent 75%);
 }
 
 @keyframes drift {
   from {
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
   to {
-    transform: translate3d(4vw, 3vw, 0) scale(1.08);
+    transform: translate3d(6vw, 2vw, 0);
   }
 }
 
@@ -293,10 +295,8 @@ input {
   letter-spacing: -0.035em;
   white-space: pre-line;
   font-weight: 700;
-  background: linear-gradient(178deg, var(--chrome-hi) 8%, var(--chrome-mid) 56%, var(--chrome-lo));
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  /* 大标题不用金属渐变：液态金属只留给按钮这类小元素 */
+  color: #f2f3f5;
 }
 
 .hero__lede {
@@ -320,8 +320,35 @@ input {
   border: 1px solid transparent;
   background:
     linear-gradient(var(--surface), var(--surface)) padding-box,
-    linear-gradient(140deg, rgba(255, 255, 255, 0.38), rgba(255, 255, 255, 0.05) 38%, rgba(255, 255, 255, 0.02) 62%, rgba(255, 255, 255, 0.22)) border-box;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+    linear-gradient(140deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.04) 38%, rgba(255, 255, 255, 0.02) 62%, rgba(255, 255, 255, 0.12)) border-box;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+
+/* HUD 角标：只在两个对角各一个短线框，是全站仅有的金属感装饰之一 */
+.panel--hud::before,
+.panel--hud::after {
+  content: "";
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+  border: 1px solid var(--signal-strong);
+}
+
+.panel--hud::before {
+  top: -1px;
+  left: -1px;
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: var(--radius);
+}
+
+.panel--hud::after {
+  right: -1px;
+  bottom: -1px;
+  border-left: 0;
+  border-top: 0;
+  border-bottom-right-radius: var(--radius);
 }
 
 .panel__head {

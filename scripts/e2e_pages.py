@@ -222,6 +222,22 @@ def main():
         browse("js", f"({computed})('.live-dot', 'backgroundColor')"),
         "rgb(212, 160, 86)",
     )
+    # 视觉约束：液态金属只做小面积点缀——大标题不用金属渐变，首页只有极淡的环境光
+    expect(
+        "headline is plain text, not a metal gradient",
+        browse("js", f"({computed})('.hero__title', 'backgroundImage') + ' / ' + ({computed})('.hero__title', 'color')"),
+        "none / rgb(242, 243, 245)",
+    )
+    expect(
+        "hero ambience stays faint",
+        browse("js", f"getComputedStyle(document.querySelector('.hero__metal'), '::before').backgroundImage.includes('0.055')"),
+        "true",
+    )
+    expect(
+        "no large blurred glow on the homepage",
+        browse("js", "[...document.querySelectorAll('.hero *')].every(e => getComputedStyle(e).filter === 'none')"),
+        "true",
+    )
 
     if FAILURES:
         print(f"{len(FAILURES)} page check(s) failed")
