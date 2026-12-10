@@ -75,8 +75,8 @@ pub async fn get_timeline(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
     Path(space_id): Path<String>,
-) -> Result<
-    auth::require_authenticated(&state, &headers).await?;Json<Vec<TimelineEntry>>, GaggleError> {
+) -> Result<Json<Vec<TimelineEntry>>, GaggleError> {
+    auth::require_authenticated(&state, &headers).await?;
     let space = state
         .space_manager
         .get_space(&space_id)
