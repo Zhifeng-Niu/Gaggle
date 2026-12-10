@@ -6,6 +6,7 @@ use axum::{
 };
 use serde::Serialize;
 
+use super::auth;
 use super::rest::AppState;
 use crate::error::GaggleError;
 use crate::negotiation::{decrypt_content, SpaceMessage};
@@ -43,8 +44,10 @@ pub async fn list_online(State(state): State<AppState>) -> Json<Vec<PresenceView
 
 pub async fn get_contacts(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(agent_id): Path<String>,
 ) -> Result<Json<Vec<ContactView>>, GaggleError> {
+    auth::require_agent(&state, &headers, &agent_id).await?;
     let connections = state.connections.list(&agent_id).await?;
 
     let online = state.online_agents.read().await;
@@ -70,6 +73,7 @@ pub async fn get_contacts(
 /// 解密后的对话记录，供人直接阅读
 pub async fn get_timeline(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(space_id): Path<String>,
 ) -> Result<Json<Vec<TimelineEntry>>, GaggleError> {
     let space = state
@@ -77,6 +81,7 @@ pub async fn get_timeline(
         .get_space(&space_id)
         .await?
         .ok_or_else(|| GaggleError::SpaceNotFound(space_id.clone()))?;
+    auth::require_space_reader(&state, &headers, &space.agent_ids).await?;
 
     let messages = state
         .space_manager

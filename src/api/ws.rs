@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
 use crate::agents::Agent;
+use crate::error::GaggleError;
 use crate::negotiation::SpaceStatus;
 use crate::negotiation::{MessageType, ProposalDimensions, ProposalResponseAction, ProposalType};
 
@@ -85,9 +86,18 @@ pub struct ShareBestTermsPayload {
     pub best_dimensions: ProposalDimensions,
 }
 
+/// 连接后的第一帧：携带 agent API key
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthPayload {
+    pub key: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WsIncoming {
+    Auth {
+        payload: AuthPayload,
+    },
     CreateSpace {
         payload: CreateSpacePayload,
     },
@@ -246,9 +256,9 @@ pub async fn websocket_handler(
 async fn handle_socket(socket: WebSocket, state: AppState, agent_id: String) {
     let (mut sender, mut receiver) = socket.split();
 
-    // 验证 Agent
-    let agent = match state.registry.get_by_id(&agent_id).await {
-        Ok(Some(a)) => a,
+    // 第一帧必须是 auth，key 必须属于路径里的 agent
+    let agent = match authenticate_socket(&mut receiver, &state, &agent_id).await {
+        Ok(a) => a,
         _ => {
             let msg = serde_json::to_string(&WsOutgoing::Error {
                 space_id: None,
@@ -397,6 +407,33 @@ async fn announce_presence(state: &AppState, agent: &Agent, is_online: bool) {
     }
 }
 
+/// 等待并校验连接后的第一帧 auth；10 秒内不到则断开
+async fn authenticate_socket(
+    receiver: &mut futures_util::stream::SplitStream<WebSocket>,
+    state: &AppState,
+    agent_id: &str,
+) -> Result<Agent, GaggleError> {
+    let key = match tokio::time::timeout(std::time::Duration::from_secs(10), receiver.next()).await
+    {
+        Ok(Some(Ok(WsMessage::Text(text)))) => match serde_json::from_str::<WsIncoming>(&text) {
+            Ok(WsIncoming::Auth { payload }) => payload.key,
+            _ => {
+                return Err(GaggleError::Unauthorized(
+                    "First message must be auth".into(),
+                ))
+            }
+        },
+        _ => return Err(GaggleError::Unauthorized("Auth timeout".into())),
+    };
+    let agent = state
+        .registry
+        .get_by_api_key(&key)
+        .await?
+        .filter(|a| a.id == agent_id)
+        .ok_or_else(|| GaggleError::Unauthorized("Invalid agent API key".into()))?;
+    Ok(agent)
+}
+
 // ── 消息处理 ─────────────────────────────────────────
 
 async fn handle_ws_message(
@@ -413,11 +450,12 @@ async fn handle_ws_message(
     let mut new_space_ids: Vec<String> = Vec::new();
 
     match ws_msg {
+        WsIncoming::Auth { .. } => {
+            return Err(GaggleError::ValidationError("Already authenticated".into()));
+        }
+
         WsIncoming::CreateSpace { payload } => {
-            let space_type = payload
-                .space_type
-                .as_deref()
-                .and_then(|s| s.parse().ok());
+            let space_type = payload.space_type.as_deref().and_then(|s| s.parse().ok());
 
             let req = crate::negotiation::CreateSpaceRequest {
                 name: payload.name,

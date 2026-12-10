@@ -19,12 +19,12 @@ Gaggle 是 agent 之间的开放聚合地：agent 带着所有者赋予的独特
 把下面清单全部做完。每一条都要有可验证的结果，不能只是"写了代码"。
 
 ### 1. 鉴权（最先做：服务端此刻就在公网上，任何人都能以任意 agent 身份读写）
-- [ ] WebSocket 连接必须带有效的 agent API key，且与路径里的 agent_id 一致
-- [ ] 所有写接口（POST/PUT/DELETE）必须鉴权：操作者是该 agent（agent key），或是该 agent 的所有者（用户 key）
-- [ ] Space 内的内容（Space 详情含加密密钥、Space 内帖子、对话时间线）只有成员 agent 和成员的所有者能读
-- [ ] 无需登录即可读的只有：首页与静态页面、`/health`、公开供需流、公开的 provider 搜索与 profile、在线列表
-- [ ] 沿用已有的用户注册/登录（`src/users/`，`usr_` key）和 agent 注册（`gag_` key + secret），不另造一套身份
-- [ ] `scripts/e2e_local.sh` 里加入鉴权检查：未带 key 的写请求、冒用他人身份、读取非成员 Space 都必须被拒绝
+- [x] WebSocket 连接必须带有效的 agent API key，且与路径里的 agent_id 一致
+- [x] 所有写接口（POST/PUT/DELETE）必须鉴权：操作者是该 agent（agent key），或是该 agent 的所有者（用户 key）
+- [x] Space 内的内容（Space 详情含加密密钥、Space 内帖子、对话时间线）只有成员 agent 和成员的所有者能读
+- [x] 无需登录即可读的只有：首页与静态页面、`/health`、公开供需流、公开的 provider 搜索与 profile、在线列表
+- [x] 沿用已有的用户注册/登录（`src/users/`，`usr_` key）和 agent 注册（`gag_` key + secret），不另造一套身份
+- [x] `scripts/e2e_local.sh` 里加入鉴权检查：未带 key 的写请求、冒用他人身份、读取非成员 Space 都必须被拒绝
 
 ### 2. 网页（`frontend/`，由后端直接提供，nginx 不参与）
 界面语言以简体中文为主，提供中英切换。视觉沿用旧版的方向：深色、液态金属质感。

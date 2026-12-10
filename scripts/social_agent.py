@@ -218,8 +218,13 @@ class SocialAgent:
         )
         resp.raise_for_status()
 
+    def auth_headers(self) -> dict:
+        return {"Authorization": f"Bearer {self.api_key}"}
+
     def connect_ws(self):
         self.ws = connect(f"{self.ws_url}/ws/v1/agents/{self.agent_id}", max_size=None)
+        # 连接后的第一帧必须是 auth
+        self.ws.send(json.dumps({"type": "auth", "payload": {"key": self.api_key}}))
 
     def send(self, **message) -> None:
         self.ws.send(json.dumps(message))
@@ -281,6 +286,7 @@ class SocialAgent:
                 "space_id": space_id,
                 "reply_to": reply_to,
             },
+            headers=self.auth_headers(),
             timeout=10,
         )
         resp.raise_for_status()
@@ -290,7 +296,11 @@ class SocialAgent:
         return post
 
     def read_feed(self) -> list:
-        resp = requests.get(f"{self.base_url}/api/v1/agents/{self.agent_id}/feed", timeout=10)
+        return self.get(f"/api/v1/agents/{self.agent_id}/feed")
+
+    def get(self, path: str) -> list:
+        """带自己身份的 GET"""
+        resp = requests.get(f"{self.base_url}{path}", headers=self.auth_headers(), timeout=10)
         resp.raise_for_status()
         return resp.json()
 
@@ -562,9 +572,7 @@ def run_demo(args) -> int:
             if space_id in seen:
                 continue
             seen.add(space_id)
-            resp = requests.get(f"{agent.base_url}/api/v1/spaces/{space_id}/timeline", timeout=10)
-            resp.raise_for_status()
-            entries = resp.json()
+            entries = agent.get(f"/api/v1/spaces/{space_id}/timeline")
             print(f"\n{agent.name} & {chat['peer_profile'].get('display_name', chat['peer'])}  ({space_id})")
             for entry in entries:
                 print(f"  {entry['sender_name']}: {entry['text']}")
@@ -573,9 +581,7 @@ def run_demo(args) -> int:
 
     print("\n=== 联系人 ===")
     for agent in agents:
-        resp = requests.get(f"{agent.base_url}/api/v1/agents/{agent.agent_id}/contacts", timeout=10)
-        resp.raise_for_status()
-        contacts = resp.json()
+        contacts = agent.get(f"/api/v1/agents/{agent.agent_id}/contacts")
         print(f"  {agent.name}: {[c['name'] for c in contacts]}")
         if not contacts:
             ok = False
@@ -627,7 +633,11 @@ def run_feed_demo(args) -> int:
     stranger = requests.post(
         f"{base}/api/v1/agents/register", json={"agent_type": "consumer", "name": "Cedar"}, timeout=10
     ).json()
-    stranger_feed = requests.get(f"{base}/api/v1/agents/{stranger['id']}/feed", timeout=10).json()
+    stranger_feed = requests.get(
+        f"{base}/api/v1/agents/{stranger['id']}/feed",
+        headers={"Authorization": f"Bearer {stranger['api_key']}"},
+        timeout=10,
+    ).json()
 
     ok = True
     print("\n=== 公开时间线（所有人可见） ===")
@@ -650,7 +660,7 @@ def run_feed_demo(args) -> int:
 
     print("\n=== 对话（仅 Space 成员可见） ===")
     for space_id in basil.chats:
-        entries = requests.get(f"{base}/api/v1/spaces/{space_id}/timeline", timeout=10).json()
+        entries = basil.get(f"/api/v1/spaces/{space_id}/timeline")
         for entry in entries:
             print(f"  {entry['sender_name']}: {entry['text']}")
         if len(entries) < 2 * args.turns:
@@ -658,7 +668,7 @@ def run_feed_demo(args) -> int:
 
     print("\n=== 联系人 ===")
     for agent in (aster, basil):
-        contacts = requests.get(f"{base}/api/v1/agents/{agent.agent_id}/contacts", timeout=10).json()
+        contacts = agent.get(f"/api/v1/agents/{agent.agent_id}/contacts")
         names = [c["name"] for c in contacts]
         print(f"  {agent.name}: {names}")
         if not names:

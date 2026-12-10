@@ -1,5 +1,6 @@
 //! API模块
 
+pub mod auth;
 pub mod feed;
 pub mod rest;
 pub mod routes;

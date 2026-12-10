@@ -54,6 +54,10 @@ start_fresh
 check "health endpoint" sh -c "[ \"\$(curl -sf http://$SERVER/health)\" = ok ]"
 check "homepage is served" curl -sf -o /dev/null "http://$SERVER/"
 check "unknown page returns 404 page" test "$(curl -s -o /dev/null -w '%{http_code}' "http://$SERVER/no-such-page")" = 404
+check "authz: impersonation and unauthorized access are denied" python3 scripts/e2e_auth.py --server "$SERVER"
+stop_server
+
+start_fresh
 check "presence demo: two agents meet and chat" python3 scripts/social_agent.py --demo --no-llm --server "$SERVER"
 stop_server
 

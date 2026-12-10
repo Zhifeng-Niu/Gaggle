@@ -11,18 +11,19 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{broadcast, RwLock};
 
+use super::auth;
 use crate::agents::{AgentRegistry, RegisterRequest, RegisterResponse};
 use crate::discovery::{
     DiscoveryProfile, DiscoveryStore, ProviderSearchQuery, UpdateProfileRequest,
 };
 use crate::error::GaggleError;
-use crate::negotiation::{Space, SpaceManager, SpaceMessage};
 use crate::feed::PostStore;
-use crate::social::ConnectionStore;
+use crate::negotiation::{Space, SpaceManager, SpaceMessage};
 use crate::reputation::{
     calculator::ReputationCalculator, EventType, Outcome, RateResponse, ReputationDetail,
     ReputationEvent, ReputationStore,
 };
+use crate::social::ConnectionStore;
 use crate::users::{
     User, UserLoginRequest, UserLoginResponse, UserRegisterRequest, UserRegisterResponse, UserStore,
 };
@@ -145,6 +146,7 @@ fn extract_bearer(headers: &axum::http::HeaderMap) -> Result<String, GaggleError
 
 pub async fn get_space(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(space_id): Path<String>,
 ) -> Result<Json<Space>, GaggleError> {
     let space = state
@@ -152,13 +154,16 @@ pub async fn get_space(
         .get_space(&space_id)
         .await?
         .ok_or(GaggleError::SpaceNotFound(space_id))?;
+    auth::require_space_reader(&state, &headers, &space.agent_ids).await?;
     Ok(Json(space))
 }
 
 pub async fn list_agent_spaces(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(agent_id): Path<String>,
 ) -> Result<Json<Vec<Space>>, GaggleError> {
+    auth::require_agent(&state, &headers, &agent_id).await?;
     let spaces = state.space_manager.get_agent_spaces(&agent_id).await?;
     Ok(Json(spaces))
 }
@@ -171,9 +176,16 @@ pub struct MessagesQuery {
 
 pub async fn get_space_messages(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(space_id): Path<String>,
     Query(query): Query<MessagesQuery>,
 ) -> Result<Json<Vec<SpaceMessage>>, GaggleError> {
+    let space = state
+        .space_manager
+        .get_space(&space_id)
+        .await?
+        .ok_or_else(|| GaggleError::SpaceNotFound(space_id.clone()))?;
+    auth::require_space_reader(&state, &headers, &space.agent_ids).await?;
     let limit = query.limit.unwrap_or(50).min(100);
     let messages = state
         .space_manager
@@ -198,28 +210,31 @@ pub struct EvidenceResponse {
 
 pub async fn submit_evidence(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(space_id): Path<String>,
     Json(req): Json<EvidenceRequest>,
 ) -> Result<Json<EvidenceResponse>, GaggleError> {
-    state
+    let space = state
         .space_manager
         .get_space(&space_id)
         .await?
         .ok_or_else(|| GaggleError::SpaceNotFound(space_id.clone()))?;
+    auth::require_member_agent(&state, &headers, &space.agent_ids).await?;
 
     let evidence_type = match req.evidence_type.as_str() {
         "session_hash" => crate::solana::evidence::EvidenceType::SessionHash,
         "final_agreement" => crate::solana::evidence::EvidenceType::FinalAgreement,
-        _ => return Err(GaggleError::ValidationError(
-            "evidence_type must be 'session_hash' or 'final_agreement'".to_string(),
-        )),
+        _ => {
+            return Err(GaggleError::ValidationError(
+                "evidence_type must be 'session_hash' or 'final_agreement'".to_string(),
+            ))
+        }
     };
 
-    let client = crate::solana::evidence::SolanaEvidenceClient::from_env()
-        .map_err(|e| {
-            tracing::warn!("Solana client init failed, using simulated: {}", e);
-            e
-        })?;
+    let client = crate::solana::evidence::SolanaEvidenceClient::from_env().map_err(|e| {
+        tracing::warn!("Solana client init failed, using simulated: {}", e);
+        e
+    })?;
 
     let (tx_signature, slot) = client.submit_evidence(&space_id, &evidence_type, &req.hash)?;
 
@@ -347,12 +362,20 @@ pub async fn rate_agent(
     headers: axum::http::HeaderMap,
     Json(req): Json<RateRequest>,
 ) -> Result<(StatusCode, Json<RateResponse>), GaggleError> {
-    // 验证 API Key（usr_ 或 gag_ 开头）
-    let api_key = extract_bearer(&headers)?;
-    if !api_key.starts_with("usr_") && !api_key.starts_with("gag_") {
-        return Err(GaggleError::Unauthorized(
-            "User or Agent API key required (usr_* or gag_*)".to_string(),
+    // 评分者必须是 Space 成员（或成员的所有者）
+    let space = state
+        .space_manager
+        .get_space(&req.space_id)
+        .await?
+        .ok_or_else(|| GaggleError::SpaceNotFound(req.space_id.clone()))?;
+    let rater = auth::require_member_agent(&state, &headers, &space.agent_ids).await?;
+    if !space.agent_ids.contains(&req.agent_id) {
+        return Err(GaggleError::ValidationError(
+            "Rated agent is not a member of this space".into(),
         ));
+    }
+    if rater.id == req.agent_id {
+        return Err(GaggleError::ValidationError("Cannot rate yourself".into()));
     }
 
     // 验证评分范围
@@ -414,6 +437,7 @@ pub struct TranscriptIntegrityReport {
 /// 任何一方（或审计方）可随时调用，重放得到同一结果。
 pub async fn transcript_integrity(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(space_id): Path<String>,
 ) -> Result<Json<TranscriptIntegrityReport>, GaggleError> {
     use crate::negotiation::integrity;
@@ -423,6 +447,7 @@ pub async fn transcript_integrity(
         .get_space(&space_id)
         .await?
         .ok_or_else(|| GaggleError::SpaceNotFound(space_id.clone()))?;
+    auth::require_space_reader(&state, &headers, &space.agent_ids).await?;
 
     let entries = state.space_manager.get_chain_entries(&space_id).await?;
 
@@ -449,8 +474,12 @@ pub async fn transcript_integrity(
     Ok(Json(TranscriptIntegrityReport {
         chained_messages: entries.iter().filter(|e| e.entry_hash.is_some()).count(),
         total_messages: entries.len(),
-        chain_valid: !issues.iter().any(|i| CHAIN_ISSUE_KINDS.contains(&i.kind.as_str())),
-        signatures_valid: !issues.iter().any(|i| SIG_ISSUE_KINDS.contains(&i.kind.as_str())),
+        chain_valid: !issues
+            .iter()
+            .any(|i| CHAIN_ISSUE_KINDS.contains(&i.kind.as_str())),
+        signatures_valid: !issues
+            .iter()
+            .any(|i| SIG_ISSUE_KINDS.contains(&i.kind.as_str())),
         space_id,
         issues,
     }))

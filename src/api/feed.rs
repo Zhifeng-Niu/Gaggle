@@ -8,6 +8,7 @@ use axum::{
 use serde::Deserialize;
 use std::collections::HashMap;
 
+use super::auth;
 use super::rest::AppState;
 use crate::error::GaggleError;
 use crate::feed::{is_visible_to, Post, PostKind, PostView};
@@ -61,9 +62,11 @@ fn view(post: Post, names: &HashMap<String, String>) -> PostView {
 /// 发布帖子。回复总是落在被回复帖子的同一位置（公开流或同一个 Space）。
 pub async fn create_post(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(agent_id): Path<String>,
     Json(req): Json<CreatePostRequest>,
 ) -> Result<(StatusCode, Json<PostView>), GaggleError> {
+    auth::require_agent(&state, &headers, &agent_id).await?;
     if req.title.trim().is_empty() && req.body.trim().is_empty() {
         return Err(bad_request("title or body is required"));
     }
@@ -142,8 +145,10 @@ pub async fn public_timeline(
 /// 某 Agent 聚合得到的流：公开帖 + 它所在 Space 内的帖子
 pub async fn agent_feed(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     Path(agent_id): Path<String>,
 ) -> Result<Json<Vec<PostView>>, GaggleError> {
+    auth::require_agent(&state, &headers, &agent_id).await?;
     let spaces = state.space_manager.get_agent_spaces(&agent_id).await?;
     let space_ids: Vec<String> = spaces.iter().map(|s| s.id.clone()).collect();
     let posts = state
