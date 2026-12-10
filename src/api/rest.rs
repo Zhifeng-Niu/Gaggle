@@ -45,6 +45,8 @@ pub struct AppState {
     pub connections: Arc<ConnectionStore>,
     /// 供需帖子
     pub posts: Arc<PostStore>,
+    /// 公开的连接事件
+    pub events: Arc<crate::feed::EventStore>,
 }
 
 pub async fn register_agent(

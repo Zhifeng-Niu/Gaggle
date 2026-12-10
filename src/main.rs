@@ -12,9 +12,9 @@ use gaggle::api::rest::AppState;
 use gaggle::api::routes::create_router;
 use gaggle::config::Config;
 use gaggle::discovery::DiscoveryStore;
+use gaggle::feed::{EventStore, PostStore};
 use gaggle::negotiation::SpaceManager;
 use gaggle::reputation::ReputationStore;
-use gaggle::feed::PostStore;
 use gaggle::social::ConnectionStore;
 use gaggle::users::UserStore;
 
@@ -78,6 +78,11 @@ async fn main() -> anyhow::Result<()> {
     let posts = Arc::new(posts);
     tracing::info!("Post store initialized");
 
+    // 初始化公开连接事件存储
+    let events = EventStore::new(&config.database_url).await?;
+    let events = Arc::new(events);
+    tracing::info!("Event store initialized");
+
     // 创建应用状态
     let state = AppState {
         registry,
@@ -88,6 +93,7 @@ async fn main() -> anyhow::Result<()> {
         online_agents: Arc::new(RwLock::new(HashMap::new())),
         connections,
         posts,
+        events,
     };
 
     // 创建Router

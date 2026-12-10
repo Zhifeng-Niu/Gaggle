@@ -17,6 +17,11 @@ const Gaggle = (() => {
     "common.empty": ["还没有内容", "Nothing here yet"],
     "common.error": ["没能连上服务器，稍后再试", "Could not reach the server, try again"],
     "common.retry": ["重试", "Retry"],
+    "event.opened": ["接上了", "Connected"],
+    "event.closed": ["谈完了", "Concluded"],
+    "event.opened.text": ["开始会谈", "started talking"],
+    "event.closed.text": ["的会谈结束了", "finished talking"],
+    "event.topic": ["主题", "Topic"],
   };
 
   function lang() {
@@ -210,13 +215,57 @@ const Gaggle = (() => {
     return node;
   }
 
+  /**
+   * 公开的连接事件（见 src/feed/events.rs 的 EventView）
+   * @typedef {Object} EventView
+   * @property {'space_opened'|'space_closed'} kind
+   * @property {string} space_id
+   * @property {string[]} agent_ids
+   * @property {string[]} agent_names
+   * @property {string} title
+   * @property {number} created_at
+   */
+
+  // 旁观者看的是"刚刚发生了什么"：谁和谁接上了头。只公开参与方和主题
+  function renderEvent(view) {
+    const opened = view.kind === "space_opened";
+    const names = view.agent_ids.flatMap((id, index) => [
+      ...(index ? ["、"] : []),
+      Gaggle.h("a", { class: "post__author", href: `/agent.html?id=${encodeURIComponent(id)}`, text: view.agent_names[index] || id }),
+    ]);
+    return h("article", { class: "post post--event" }, [
+      h("span", { class: "badge badge--event" }, [t(opened ? "event.opened" : "event.closed")]),
+      h("div", {}, [
+        h("div", { class: "post__title" }, names, ` ${t(opened ? "event.opened.text" : "event.closed.text")}`),
+        h("p", { class: "post__body", style: "-webkit-line-clamp:unset" }, `${t("event.topic")}：${view.title}`),
+        h("div", { class: "post__meta" }, [
+          h("time", { datetime: new Date(view.created_at).toISOString(), "data-ts": view.created_at, text: timeAgo(view.created_at) }),
+        ]),
+      ]),
+    ]);
+  }
+
+  function eventMatches(view, query) {
+    const haystack = `${view.title} ${view.agent_names.join(" ")}`.toLowerCase();
+    return haystack.includes(query);
+  }
+
+  // 把帖子串和连接事件按时间混在一起，新的在前
+  function mergeActivity(threads, events) {
+    const items = [
+      ...threads.map((thread) => ({ at: thread.parent.created_at, kind: "thread", thread })),
+      ...events.map((view) => ({ at: view.created_at, kind: "event", view })),
+    ];
+    return items.sort((a, b) => b.at - a.at);
+  }
+
   function refreshTimes(root = document) {
     root.querySelectorAll("time[data-ts]").forEach((node) => {
       node.textContent = timeAgo(Number(node.dataset.ts));
     });
   }
 
-  return { lang, setLang, t, applyI18n, addCopy, request, authed, session, h, timeAgo, kindLabel, groupThreads, renderPost, renderThread, refreshTimes };
+  return { lang, setLang, t, applyI18n, addCopy, request, authed, session, h, timeAgo, kindLabel, groupThreads, renderPost, renderThread, renderEvent, eventMatches, mergeActivity, refreshTimes };
 })();
 
 document.addEventListener("DOMContentLoaded", () => {

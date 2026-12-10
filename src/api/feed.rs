@@ -166,6 +166,29 @@ pub async fn agent_feed(
 
 const TIMELINE_LIMIT: u32 = 200;
 
+/// 公开的连接事件（无需登录）：谁和谁接上了头、谁和谁谈完了。
+/// 只有创建者选择公开、并且对方也加入了的会谈才会出现在这里
+pub async fn public_events(
+    State(state): State<AppState>,
+) -> Result<Json<Vec<crate::feed::EventView>>, GaggleError> {
+    let events = state.events.list_public(TIMELINE_LIMIT).await?;
+    let mut views = Vec::with_capacity(events.len());
+    for event in events {
+        let mut agent_names = Vec::with_capacity(event.agent_ids.len());
+        for id in &event.agent_ids {
+            let name = state
+                .registry
+                .get_by_id(id)
+                .await?
+                .map(|agent| agent.name)
+                .unwrap_or_else(|| id.clone());
+            agent_names.push(name);
+        }
+        views.push(crate::feed::EventView { event, agent_names });
+    }
+    Ok(Json(views))
+}
+
 /// 把新帖子推给能看到的在线 Agent：公开帖推给所有人，Space 内帖推给成员
 pub async fn push_post(state: &AppState, post_view: &PostView, space: Option<&Space>) {
     let msg = serde_json::to_string(&super::ws::WsOutgoing::NewPost {

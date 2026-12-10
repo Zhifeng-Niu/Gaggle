@@ -25,6 +25,10 @@ pub struct CreateSpaceBody {
     /// "bilateral"、"rfp" 或 "multilateral"；不填按双边处理
     #[serde(default)]
     pub space_type: Option<String>,
+    /// 是否把"这次会谈正在进行"公开到公开流。只有对方也加入之后才会公开，
+    /// 公开的只有参与方和主题。不填就是不公开
+    #[serde(default)]
+    pub announce: Option<bool>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -75,7 +79,7 @@ pub async fn create_space(
         CreateSpaceRequest {
             name: body.name,
             invitee_ids: body.invitee_ids,
-            context: body.context,
+            context: space_service::apply_announce(body.context, body.announce),
             space_type: parse_space_type(body.space_type)?,
         },
     )

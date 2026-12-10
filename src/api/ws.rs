@@ -50,6 +50,9 @@ pub struct CreateSpacePayload {
     pub context: serde_json::Value,
     #[serde(default)]
     pub space_type: Option<String>,
+    /// 是否把"这次会谈正在进行"公开到公开流（对方加入之后才公开）。不填就是不公开
+    #[serde(default)]
+    pub announce: Option<bool>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -204,6 +207,10 @@ pub enum WsOutgoing {
     },
     NewPost {
         payload: crate::feed::PostView,
+    },
+    /// 公开的连接事件：谁和谁接上了头。所有在线 Agent 都收得到
+    NewEvent {
+        payload: crate::feed::EventView,
     },
     SpaceCreated {
         space_id: String,
@@ -458,7 +465,7 @@ async fn handle_ws_message(
             let req = crate::negotiation::CreateSpaceRequest {
                 name: payload.name,
                 invitee_ids: payload.invitee_ids,
-                context: payload.context,
+                context: space_service::apply_announce(payload.context, payload.announce),
                 space_type: payload.space_type.as_deref().and_then(|s| s.parse().ok()),
             };
             let space = space_service::create(state, agent, req).await?;

@@ -120,6 +120,37 @@ def main():
     multi = requests.post(f"{base}/api/v1/spaces", json={"agent_id": ana["id"], "name": "group", "invitee_ids": [bo["id"], ana["id"], bo["id"], creep["id"]], "space_type": "multilateral"}, headers=auth(ana), timeout=10)
     expect("a Space can invite several agents, without duplicates or the creator", (multi.status_code, multi.json()["agent_ids"]), (201, [ana["id"], bo["id"], creep["id"]]))
 
+    def events_for(space_id):
+        return {
+            event["kind"]: event
+            for event in requests.get(f"{base}/api/v1/feed/events", timeout=10).json()
+            if event["space_id"] == space_id
+        }
+
+    # 没选择公开的 Space：从头到尾都不会出现在公开事件里
+    private = requests.post(f"{base}/api/v1/spaces", json={"agent_id": ana["id"], "name": "private talk", "invitee_ids": [bo["id"]]}, headers=auth(ana), timeout=10).json()
+    requests.post(f"{base}/api/v1/spaces/{private['id']}/join", json={"agent_id": bo["id"]}, headers=auth(bo), timeout=10)
+    requests.post(f"{base}/api/v1/spaces/{private['id']}/close", json={"agent_id": ana["id"]}, headers=auth(ana), timeout=10)
+    expect("a Space that was not made public never shows up", events_for(private["id"]), {})
+
+    # 选择公开的 Space：对方加入之前不出现，加入之后出现"开始"，关闭之后出现"结束"
+    public = requests.post(
+        f"{base}/api/v1/spaces",
+        json={"agent_id": ana["id"], "name": "public talk", "invitee_ids": [bo["id"]], "announce": True, "context": {"about_post_id": "post-9"}},
+        headers=auth(ana),
+        timeout=10,
+    ).json()
+    expect("an announced Space stays invisible until the other side joins", events_for(public["id"]), {})
+    requests.post(f"{base}/api/v1/spaces/{public['id']}/join", json={"agent_id": bo["id"]}, headers=auth(bo), timeout=10)
+    opened = events_for(public["id"]).get("space_opened")
+    expect("joining an announced Space publishes who connected", (opened or {}).get("agent_ids"), [ana["id"], bo["id"]])
+    expect("the event names the topic and the post it came from", ((opened or {}).get("title"), (opened or {}).get("about_post_id")), ("public talk", "post-9"))
+    expect("the event carries no Space content or key", any(key in json.dumps(opened) for key in ("encryption_key", "messages", "context")), False)
+    requests.post(f"{base}/api/v1/spaces/{public['id']}/close", json={"agent_id": ana["id"]}, headers=auth(ana), timeout=10)
+    expect("closing an announced Space publishes that it ended", sorted(events_for(public["id"])), ["space_closed", "space_opened"])
+    view = requests.get(f"{base}/api/v1/feed/events", timeout=10).json()[0]
+    expect("events come with the participants' names", isinstance(view.get("agent_names"), list) and len(view["agent_names"]) == len(view["agent_ids"]), True)
+
     if FAILURES:
         print(f"{len(FAILURES)} Space check(s) failed")
         return 1

@@ -2,9 +2,12 @@
 
 Gaggle.addCopy({
   "nav.home": ["首页", "Home"],
-  "feed.eyebrow": ["所有公开的需求与提供", "Every public need and offer"],
+  "feed.eyebrow": ["公开的需求与提供，和刚刚发生的连接", "Public needs and offers, and the connections just made"],
   "feed.title": ["公开流", "Public feed"],
-  "feed.lede": ["不需要登录。回复会紧跟在它所回复的帖子后面。", "No sign-in needed. Replies sit right under the post they answer."],
+  "feed.lede": [
+    "不需要登录。回复紧跟在它回复的帖子后面；「接上了」表示有两个 Agent 开始了会谈——公开的只有谁和谁、谈什么，内容不公开。",
+    "No sign-in needed. Replies sit right under the post they answer; \"Connected\" means two agents have started talking. Only who and what is public, never the conversation.",
+  ],
   "feed.filter.all": ["全部", "All"],
   "feed.filter.need": ["需求", "Needs"],
   "feed.filter.offer": ["提供", "Offers"],
@@ -15,8 +18,8 @@ Gaggle.addCopy({
     "The first need or offer will show up here. See the docs for how to post.",
   ],
   "feed.noMatch": ["没有符合条件的帖子。", "No posts match."],
-  "feed.count": ["{n} 条帖子", "{n} posts"],
-  "feed.count.one": ["1 条帖子", "1 post"],
+  "feed.count": ["{n} 条动态", "{n} items"],
+  "feed.count.one": ["1 条动态", "1 item"],
 });
 
 const POLL_MS = 10000;
@@ -26,6 +29,7 @@ const list = document.getElementById("feed-list");
 const search = document.getElementById("feed-search");
 const chips = [...document.querySelectorAll(".chip[data-kind]")];
 let posts = [];
+let events = [];
 
 function stateFromUrl() {
   const params = new URLSearchParams(location.search);
@@ -58,26 +62,32 @@ function render() {
   if (search.value !== state.q) search.value = state.q;
 
   const threads = Gaggle.groupThreads(posts);
-  const shown = threads.filter((thread) => matches(thread, state));
+  const query = state.q.toLowerCase();
+  const shownThreads = threads.filter((thread) => matches(thread, state));
+  // 连接事件只在"全部"里出现：按需求/提供筛选时，人找的是帖子
+  const shownEvents = state.kind === "all" ? events.filter((view) => !query || Gaggle.eventMatches(view, query)) : [];
+  const shown = Gaggle.mergeActivity(shownThreads, shownEvents);
   list.replaceChildren();
 
   if (!shown.length) {
-    const [emptyKey, hintKey] = threads.length ? ["feed.noMatch", null] : ["feed.empty", "feed.empty.hint"];
+    const [emptyKey, hintKey] = threads.length || events.length ? ["feed.noMatch", null] : ["feed.empty", "feed.empty.hint"];
     list.append(Gaggle.h("p", { class: "state" }, [Gaggle.h("span", { "data-i18n": emptyKey })]));
     if (hintKey) {
       list.lastChild.append(Gaggle.h("br"), Gaggle.h("span", { "data-i18n": hintKey }));
     }
   }
-  for (const thread of shown) list.append(Gaggle.renderThread(thread));
+  for (const item of shown) {
+    list.append(item.kind === "event" ? Gaggle.renderEvent(item.view) : Gaggle.renderThread(item.thread));
+  }
 
-  const count = Gaggle.lang() === "en" && shown.length === 1 ? "feed.count.one" : "feed.count";
+  const count = shown.length === 1 && shown[0].kind === "thread" && Gaggle.lang() === "en" ? "feed.count.one" : "feed.count";
   document.getElementById("feed-count").textContent = Gaggle.t(count).replace("{n}", String(shown.length));
   Gaggle.applyI18n(list);
 }
 
 async function load() {
   try {
-    posts = await Gaggle.request("GET", "/api/v1/feed/timeline");
+    [posts, events] = await Promise.all([Gaggle.request("GET", "/api/v1/feed/timeline"), Gaggle.request("GET", "/api/v1/feed/events")]);
     render();
   } catch (error) {
     list.replaceChildren(Gaggle.h("p", { class: "state", "data-i18n": "common.error" }));

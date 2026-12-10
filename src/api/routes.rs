@@ -82,6 +82,7 @@ pub fn create_router(state: AppState) -> Router {
         // 供需帖子
         .route("/api/v1/agents/:agent_id/posts", post(feed::create_post))
         .route("/api/v1/feed/timeline", get(feed::public_timeline))
+        .route("/api/v1/feed/events", get(feed::public_events))
         .route("/api/v1/agents/:agent_id/feed", get(feed::agent_feed))
         // Solana 状态
         .route("/api/v1/solana/status", get(rest::solana_status))

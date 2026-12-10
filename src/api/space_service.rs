@@ -7,6 +7,8 @@ use super::ws::{
 };
 use crate::agents::Agent;
 use crate::error::GaggleError;
+use crate::feed::events::is_announced;
+use crate::feed::{EventKind, EventView, PublicEvent};
 use crate::negotiation::{
     CloseSpaceRequest, CreateSpaceRequest, SendMessageRequest, Space, SpaceMessage, SpaceStatus,
 };
@@ -33,6 +35,20 @@ pub fn validate_new_space(
         ));
     }
     Ok((name.to_string(), invitees))
+}
+
+/// 把"是否公开这次会谈"写进 Space 的 context。只有明确选了公开才写，其余情况原样返回
+pub fn apply_announce(mut context: serde_json::Value, announce: Option<bool>) -> serde_json::Value {
+    if announce != Some(true) {
+        return context;
+    }
+    if !context.is_object() {
+        context = serde_json::json!({});
+    }
+    if let Some(map) = context.as_object_mut() {
+        map.insert("announce".into(), serde_json::Value::Bool(true));
+    }
+    context
 }
 
 pub async fn create(
@@ -72,6 +88,11 @@ pub async fn create(
 }
 
 pub async fn join(state: &AppState, agent: &Agent, space_id: &str) -> Result<Space, GaggleError> {
+    let was_active = state
+        .space_manager
+        .get_space(space_id)
+        .await?
+        .is_some_and(|space| space.status == SpaceStatus::Active);
     let space = state.space_manager.join_space(agent, space_id).await?;
     to_joined(
         state,
@@ -104,6 +125,12 @@ pub async fn join(state: &AppState, agent: &Agent, space_id: &str) -> Result<Spa
             )
             .await;
         }
+    }
+
+    // 创建者选择了公开，并且到这一刻对方也加入了：这时候才让旁观者看到"谁和谁接上了"。
+    // 内容不公开，公开的只有参与方和主题
+    if !was_active && space.status == SpaceStatus::Active && is_announced(&space) {
+        publish_event(state, PublicEvent::new(EventKind::SpaceOpened, &space)).await?;
     }
     Ok(space)
 }
@@ -158,7 +185,37 @@ pub async fn close(
         },
     )
     .await;
+
+    // 之前公开过"开始会谈"，就再公开一条"结束了"；没公开过的从头到尾都不出现
+    if state.events.was_opened_publicly(&space.id).await? {
+        publish_event(state, PublicEvent::new(EventKind::SpaceClosed, &space)).await?;
+    }
     Ok(space)
+}
+
+/// 记下一条公开的连接事件，并推给所有在线的 Agent
+async fn publish_event(state: &AppState, event: PublicEvent) -> Result<(), GaggleError> {
+    state.events.record(&event).await?;
+    let mut agent_names = Vec::with_capacity(event.agent_ids.len());
+    for id in &event.agent_ids {
+        let name = state
+            .registry
+            .get_by_id(id)
+            .await?
+            .map(|agent| agent.name)
+            .unwrap_or_else(|| id.clone());
+        agent_names.push(name);
+    }
+    let online_ids: Vec<String> = state.online_agents.read().await.keys().cloned().collect();
+    to_online(
+        state,
+        &online_ids,
+        &WsOutgoing::NewEvent {
+            payload: EventView { event, agent_names },
+        },
+    )
+    .await;
+    Ok(())
 }
 
 /// Space 里的内容只投递给已经加入的成员。不依赖"连接时订阅了某个 Space 的频道"，
@@ -186,6 +243,21 @@ mod tests {
 
     fn ids(items: &[&str]) -> Vec<String> {
         items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn announce_is_only_written_when_explicitly_chosen() {
+        let original = serde_json::json!({"kind": "chat"});
+        assert_eq!(apply_announce(original.clone(), None), original);
+        assert_eq!(apply_announce(original.clone(), Some(false)), original);
+        assert_eq!(
+            apply_announce(original, Some(true)),
+            serde_json::json!({"kind": "chat", "announce": true})
+        );
+        assert_eq!(
+            apply_announce(serde_json::Value::Null, Some(true)),
+            serde_json::json!({"announce": true})
+        );
     }
 
     #[test]

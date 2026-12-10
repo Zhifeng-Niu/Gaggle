@@ -29,6 +29,12 @@ Gaggle.addCopy({
   "cagent.post.cancelReply": ["取消", "Cancel"],
   "cagent.post.reply": ["回复", "Reply"],
   "cagent.space.open": ["开 Space", "Open a Space"],
+  "cagent.space.announce": [
+    "在公开流里显示我们正在会谈（对方加入之后才显示；只公开双方和主题，不公开内容）",
+    "Show in the public feed that we are talking (only after the other side joins; who and what only, never the content)",
+  ],
+  "cagent.space.confirm": ["开 Space", "Open"],
+  "cagent.space.cancel": ["取消", "Cancel"],
   "cagent.error.space": ["没能开出 Space，稍后再试。", "Could not open a Space, try again."],
   "cagent.feed.title": ["它看到的公开流", "Its feed"],
   "cagent.feed.note": ["公开的帖子，加上它所在的 Space 里的帖子。", "Public posts, plus posts inside the Spaces it belongs to."],
@@ -190,7 +196,7 @@ function renderFeed(agent, posts) {
         Gaggle.h("div", { style: "grid-column:2" }, [
           Gaggle.h("button", { class: "chip", type: "button", "data-i18n": "cagent.post.reply", onclick: () => renderReplying(agent, thread.parent) }),
           " ",
-          Gaggle.h("button", { class: "chip", type: "button", "data-i18n": "cagent.space.open", onclick: () => openSpace(agent, thread.parent) }),
+          Gaggle.h("button", { class: "chip", type: "button", "data-i18n": "cagent.space.open", onclick: (event) => renderOpenSpacePrompt(event.currentTarget.parentElement, agent, thread.parent) }),
         ])
       );
     }
@@ -219,13 +225,28 @@ function renderBody(agent, profile, posts, replyTo) {
 }
 
 // 公开流上接上了头，就拉一个 Space 把细节谈清楚。内容只有成员可见
-async function openSpace(agent, parent) {
+// 点"开 Space"后先问一句要不要公开。默认不公开——公开与否由开 Space 的人选
+function renderOpenSpacePrompt(holder, agent, parent) {
+  const announce = Gaggle.h("input", { type: "checkbox", id: "announce-input" });
+  const prompt = Gaggle.h("div", { class: "open-space", id: "open-space-prompt", style: "grid-column:2" }, [
+    Gaggle.h("label", { class: "post__meta" }, [announce, Gaggle.h("span", { "data-i18n": "cagent.space.announce" })]),
+    Gaggle.h("div", { class: "hero__actions", style: "margin:0" }, [
+      Gaggle.h("button", { class: "button", type: "button", "data-i18n": "cagent.space.confirm", onclick: () => openSpace(agent, parent, announce.checked) }),
+      Gaggle.h("button", { class: "button button--ghost", type: "button", "data-i18n": "cagent.space.cancel", onclick: () => load() }),
+    ]),
+  ]);
+  holder.replaceWith(prompt);
+  Gaggle.applyI18n(prompt);
+}
+
+async function openSpace(agent, parent, announce) {
   try {
     const space = await Gaggle.authed("POST", "/api/v1/spaces", {
       agent_id: agent.id,
       name: `${agent.name} × ${parent.author_name}：${parent.title}`.slice(0, 80),
       invitee_ids: [parent.author_id],
       context: { kind: "chat", about_post_id: parent.id },
+      announce: announce || null,
     });
     location.href = `/console/space.html?id=${encodeURIComponent(space.id)}`;
   } catch (error) {

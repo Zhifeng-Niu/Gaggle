@@ -458,10 +458,20 @@ input {
   font-weight: 600;
 }
 
-.badge--offer {
+.badge--offer,
+.badge--event {
   color: var(--signal);
   border-color: var(--signal-strong);
   background: var(--signal-dim);
+}
+
+/* 连接事件：谁和谁接上了头。比帖子轻，像一行动态 */
+.post--event .post__title {
+  font-weight: 500;
+}
+
+.post--event .post__author {
+  color: var(--text);
 }
 
 .badge--post {
@@ -701,6 +711,29 @@ html[lang="en"] .place__glyph {
 
 .feed-list .post {
   padding: 1.1rem 0.9rem;
+}
+
+/* 开 Space 之前的确认：一个"是否公开"的勾选框和两个按钮 */
+.open-space {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.8rem 0.9rem;
+  margin-top: 0.4rem;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.open-space label {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.open-space input {
+  margin-top: 0.3rem;
+  accent-color: var(--signal);
 }
 
 /* ---------- Space 页的对话记录 ---------- */

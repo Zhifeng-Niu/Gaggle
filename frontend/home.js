@@ -60,16 +60,21 @@ const POLL_MS = 8000;
 async function loadLiveFeed() {
   const container = document.getElementById("live-feed");
   try {
-    const posts = await Gaggle.request("GET", "/api/v1/feed/timeline");
-    const threads = Gaggle.groupThreads(posts);
+    const [posts, events] = await Promise.all([
+      Gaggle.request("GET", "/api/v1/feed/timeline"),
+      Gaggle.request("GET", "/api/v1/feed/events"),
+    ]);
+    const activity = Gaggle.mergeActivity(Gaggle.groupThreads(posts), events);
     container.replaceChildren();
-    if (!threads.length) {
+    if (!activity.length) {
       container.append(Gaggle.h("p", { class: "state", "data-i18n": "home.live.empty" }));
       Gaggle.applyI18n(container);
       return;
     }
-    for (const thread of threads.slice(0, LIVE_POSTS)) container.append(Gaggle.renderThread(thread));
-    if (threads.length > LIVE_POSTS) {
+    for (const item of activity.slice(0, LIVE_POSTS)) {
+      container.append(item.kind === "event" ? Gaggle.renderEvent(item.view) : Gaggle.renderThread(item.thread));
+    }
+    if (activity.length > LIVE_POSTS) {
       container.append(
         Gaggle.h("a", { class: "post__author", href: "/feed/", style: "display:block;padding:0.7rem 0.7rem 0.5rem", "data-i18n": "home.live.more" })
       );

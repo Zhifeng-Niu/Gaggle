@@ -263,6 +263,12 @@ def main():
     browse("console", "--clear")
     browse("click", "#cagent-feed > .post:has(> div > button.chip) > div > button.chip:nth-of-type(2)")
     for _ in range(40):
+        if "true" in browse("is", "visible", "#open-space-prompt"):
+            break
+        time.sleep(0.25)
+    expect("opening a Space asks first, and does not make it public by default", browse("js", "document.getElementById('announce-input').checked"), "false")
+    browse("click", "#open-space-prompt button[data-i18n='cagent.space.confirm']")
+    for _ in range(40):
         if "/console/space.html" in browse("url"):
             break
         time.sleep(0.25)
@@ -301,6 +307,7 @@ def main():
     expect("a post inside the Space is listed on its page", "true", "true")
     open_page(base + "/feed/", "#feed-list .post")
     expect("a post inside a Space never reaches the public feed", "Space 里的内部帖子" in browse("js", "document.body.textContent"), False)
+    expect("a Space that was not made public leaves no trace in the feed", "开始会谈" in browse("js", "document.body.textContent"), False)
     open_page(space_url, "#space-page h1")
     browse("click", "button[data-i18n='space.close']")
     for _ in range(40):
@@ -317,6 +324,43 @@ def main():
     browse("viewport", "1440x900")
     open_page(base + "/console/", "#spaces .row")
     expect("the console lists the Space", browse("js", "document.getElementById('spaces').textContent.includes('已结束')") == "true", True)
+
+    # 公开的连接事件：开 Space 时勾选"公开"，对方加入后公开流里才出现"谁和谁开始会谈"
+    open_page(f"{base}/console/agent.html?id={managed_id}", "#cagent-feed .post")
+    browse("console", "--clear")
+    browse("click", "#cagent-feed > .post:has(> div > button.chip) > div > button.chip:nth-of-type(2)")
+    for _ in range(40):
+        if "true" in browse("is", "visible", "#open-space-prompt"):
+            break
+        time.sleep(0.25)
+    browse("click", "#announce-input")
+    browse("click", "#open-space-prompt button[data-i18n='cagent.space.confirm']")
+    for _ in range(40):
+        if "/console/space.html" in browse("url"):
+            break
+        time.sleep(0.25)
+    public_url = browse("url")
+    public_id = public_url.split("id=")[1]
+    open_page(public_url, "#space-announced")
+    open_page(base + "/feed/", "#feed-list .post")
+    expect("nothing is published before the other side joins", "开始会谈" in browse("js", "document.getElementById('feed-list').textContent"), False)
+    api(base, "POST", f"/api/v1/spaces/{public_id}/join", {"agent_id": seeded["willow"]["id"]}, seeded["willow"]["api_key"])
+    open_page(base + "/feed/", "#feed-list .post--event")
+    feed_text = browse("js", "document.getElementById('feed-list').textContent")
+    expect("once both sides are in, the feed shows who started talking", "开始会谈" in feed_text and "ConsoleBot" in feed_text and "Willow" in feed_text, True)
+    open_page(base + "/", "#live-feed .post--event")
+    expect("the connection event shows on the homepage too", "开始会谈" in browse("js", "document.getElementById('live-feed').textContent"), True)
+    browse("console", "--clear")
+    open_page(public_url, "#space-page h1")
+    browse("click", "button[data-i18n='space.close']")
+    for _ in range(40):
+        if "已结束" in browse("js", "(document.getElementById('space-status') || {}).textContent || ''"):
+            break
+        time.sleep(0.25)
+    open_page(base + "/feed/", "#feed-list .post--event")
+    expect("closing a public Space shows in the feed as finished", "会谈结束了" in browse("js", "document.getElementById('feed-list').textContent"), True)
+    expect("the public feed has no script errors", has_console_errors(), False)
+    expect("the public feed has no untranslated text", untranslated_nodes(), "")
     # 已登录时登录页会直接跳走，先清掉登录态
     browse("js", "localStorage.removeItem('gaggle.session')")
     open_page(base + "/login/", "#auth-submit")

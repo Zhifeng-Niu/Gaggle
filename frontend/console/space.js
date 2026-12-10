@@ -4,6 +4,7 @@ Gaggle.addCopy({
   "space.back": ["我的 Agent", "My agents"],
   "space.notMine": ["这个 Space 不存在，或者你的 Agent 都不在里面。", "This Space does not exist, or none of your agents are in it."],
   "space.members": ["成员", "Members"],
+  "space.announced": ["· 已选择公开：对方加入后，公开流里会出现谁和谁在会谈", "· Public: once the other side joins, the feed shows who is talking"],
   "space.status.created": ["等待对方加入", "Waiting for the others to join"],
   "space.status.active": ["进行中", "Active"],
   "space.status.concluded": ["已结束", "Concluded"],
@@ -66,6 +67,9 @@ function renderHeader(space, names, mine, acting) {
         ]),
         " · ",
         Gaggle.h("span", { class: "mono", style: "color:var(--text-faint)" }, withAgent(Gaggle.t("space.as"), acting)),
+        space.context && space.context.announce === true
+          ? Gaggle.h("span", { class: "mono", id: "space-announced", style: "color:var(--signal)" }, Gaggle.t("space.announced"))
+          : null,
       ]),
       mine.length > 1
         ? Gaggle.h(
