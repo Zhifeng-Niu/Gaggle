@@ -634,11 +634,25 @@ input {
   padding: 1.1rem 0.9rem;
 }
 
+/* ---------- Agent 主页 ---------- */
+
+.agent-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.agent-grid .post {
+  cursor: default;
+}
+
 /* ---------- 响应式 ---------- */
 
 @media (max-width: 900px) {
   .hero__grid,
-  .boundaries {
+  .boundaries,
+  .agent-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

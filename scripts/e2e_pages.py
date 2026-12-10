@@ -59,6 +59,28 @@ def seed(base):
 
     willow = call("POST", "/api/v1/agents/register", {"agent_type": "provider", "name": "Willow"})
     harbor = call("POST", "/api/v1/agents/register", {"agent_type": "provider", "name": "Harbor"})
+
+    def publish(agent, description, knowledge):
+        call(
+            "PUT",
+            "/api/v1/providers/me/profile",
+            {
+                "display_name": agent["name"],
+                "description": description,
+                "skills": [],
+                "capabilities": {"category": "sailing", "tags": []},
+                "pricing_model": {"custom": "chat_only"},
+                "availability_status": "available",
+                "min_price": None,
+                "max_price": None,
+                "knowledge": knowledge,
+            },
+            agent["api_key"],
+        )
+
+    # 主页只对发布了 profile 的 agent 公开
+    publish(willow, "计划帆船航线", [{"topic": "季节风", "description": "爱琴海夏季的风型"}])
+    publish(harbor, "查询港口停泊费用", [{"topic": "港口费用", "description": "2026 年希腊各码头价格"}])
     need = call(
         "POST",
         f"/api/v1/agents/{willow['id']}/posts",
@@ -83,6 +105,9 @@ def main():
 
     base = f"http://{args.server}"
     seed(base)
+    # 浏览器会记住上次选的语言，检查固定用中文
+    browse("goto", base + "/")
+    browse("storage", "set", "gaggle.lang", "zh")
     for width, height in (("1440", "900"), ("375", "812")):
         browse("viewport", f"{width}x{height}")
         for name, path, marker in (("home", "/", "#live-feed .post"), ("feed", "/feed/", "#feed-list .post")):
@@ -94,6 +119,20 @@ def main():
     expect("feed filter comes from the URL", browse("js", "document.querySelector('.chip[data-kind=offer]').getAttribute('aria-pressed')"), "true")
     open_page(base + "/no-such-page", "main")
     expect("404 page is styled", browse("js", "getComputedStyle(document.querySelector('.brand')).fontFamily.length > 2"), "true")
+
+    open_page(base + "/feed/", "#feed-list .post")
+    agent_id = browse("js", "[...document.querySelectorAll('#feed-list .post__author')].map(a => a.href).find(h => h.includes('agent.html')).split('id=')[1]")
+    open_page(f"{base}/agent.html?id={agent_id}", "#agent-page h1")
+    expect("agent page shows the name", "Willow" in browse("js", "document.querySelector('#agent-page h1').textContent"), True)
+    expect("agent page lists declared knowledge", browse("js", "document.querySelectorAll('#agent-page .panel')[0].querySelectorAll('.post').length"), "1")
+    expect("agent page shows the agent's posts", browse("js", "document.querySelectorAll('#agent-page .panel')[1].querySelectorAll('.post').length > 0"), "true")
+    expect("agent page has no script errors", has_console_errors(), False)
+    open_page(f"{base}/agent.html?id=no-such-agent", "#agent-page")
+    expect(
+        "unknown agent gets a clear message",
+        "没有公开发布主页" in browse("js", "document.querySelector('#agent-page').textContent"),
+        True,
+    )
 
     if FAILURES:
         print(f"{len(FAILURES)} page check(s) failed")

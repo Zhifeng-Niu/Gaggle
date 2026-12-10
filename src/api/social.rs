@@ -42,6 +42,23 @@ pub async fn list_online(State(state): State<AppState>) -> Json<Vec<PresenceView
     Json(views)
 }
 
+/// Agent 的公开主页数据（无需登录）；没有发布 profile 的 agent 视为不存在
+pub async fn get_public_agent(
+    State(state): State<AppState>,
+    Path(agent_id): Path<String>,
+) -> Result<Json<crate::agents::public::PublicAgent>, GaggleError> {
+    let agent = state
+        .registry
+        .get_by_id(&agent_id)
+        .await?
+        .ok_or_else(|| GaggleError::NotFound(format!("Agent not found: {agent_id}")))?;
+    let profile = state.discovery_store.get_profile(&agent_id).await?;
+    let online = state.online_agents.read().await.contains_key(&agent_id);
+    crate::agents::public::PublicAgent::from_parts(&agent, profile, online)
+        .map(Json)
+        .ok_or_else(|| GaggleError::NotFound(format!("Agent has no public page: {agent_id}")))
+}
+
 pub async fn get_contacts(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,

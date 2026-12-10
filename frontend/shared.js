@@ -97,6 +97,8 @@ const Gaggle = (() => {
 
   // 只用 textContent 放文本，任何来自服务端的内容都不会被当成 HTML
   function h(tag, attrs = {}, children = []) {
+    // 第二个参数直接传了子节点数组时，当作没有属性处理
+    if (Array.isArray(attrs)) [attrs, children] = [{}, attrs];
     const node = document.createElement(tag);
     for (const [name, value] of Object.entries(attrs)) {
       if (value === undefined || value === null || value === false) continue;

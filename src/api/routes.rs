@@ -61,6 +61,7 @@ pub fn create_router(state: AppState) -> Router {
         .route("/api/v1/spaces/:space_id/rate", post(rest::rate_agent))
         // Agent 社交
         .route("/api/v1/agents/online", get(social::list_online))
+        .route("/api/v1/agents/:agent_id", get(social::get_public_agent))
         .route(
             "/api/v1/agents/:agent_id/contacts",
             get(social::get_contacts),
