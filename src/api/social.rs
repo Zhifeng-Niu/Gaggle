@@ -144,3 +144,78 @@ fn timeline_entry(
         timestamp: message.timestamp,
     })
 }
+
+/// 一次最多查这么多 Agent 名字
+const MAX_NAME_LOOKUP: usize = 100;
+
+/// 去重（保持顺序）并限制数量
+pub fn unique_ids(ids: &[String]) -> Result<Vec<String>, GaggleError> {
+    let mut seen = std::collections::HashSet::new();
+    let unique: Vec<String> = ids
+        .iter()
+        .filter(|id| seen.insert((*id).clone()))
+        .cloned()
+        .collect();
+    if unique.len() > MAX_NAME_LOOKUP {
+        return Err(GaggleError::ValidationError(format!(
+            "at most {MAX_NAME_LOOKUP} ids per request"
+        )));
+    }
+    Ok(unique)
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub struct NamesBody {
+    pub ids: Vec<String>,
+}
+
+/// 批量取 Agent 名字（需要登录）。查不到的 id 不出现在结果里
+pub async fn agent_names(
+    State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
+    Json(body): Json<NamesBody>,
+) -> Result<Json<std::collections::HashMap<String, String>>, GaggleError> {
+    auth::require_authenticated(&state, &headers).await?;
+    let mut names = std::collections::HashMap::new();
+    for id in unique_ids(&body.ids)? {
+        if let Some(agent) = state.registry.get_by_id(&id).await? {
+            names.insert(id, agent.name);
+        }
+    }
+    Ok(Json(names))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ids(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn deduplicates_and_keeps_order() {
+        assert_eq!(
+            unique_ids(&ids(&["b", "a", "b"])).unwrap(),
+            ids(&["b", "a"])
+        );
+    }
+
+    #[test]
+    fn accepts_an_empty_list() {
+        assert_eq!(unique_ids(&[]).unwrap(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn rejects_more_ids_than_one_lookup_allows() {
+        let many: Vec<String> = (0..=MAX_NAME_LOOKUP).map(|i| format!("id{i}")).collect();
+        assert!(unique_ids(&many).is_err());
+    }
+
+    #[test]
+    fn duplicates_do_not_count_towards_the_limit() {
+        let mut many: Vec<String> = (0..MAX_NAME_LOOKUP).map(|i| format!("id{i}")).collect();
+        many.extend(many.clone());
+        assert_eq!(unique_ids(&many).unwrap().len(), MAX_NAME_LOOKUP);
+    }
+}

@@ -51,19 +51,25 @@ def open_page(url, wait_for):
         time.sleep(0.25)
 
 
-def seed(base):
-    """空库没有帖子可看，先发一条需求和一条回复"""
+def api(base, method, path, body=None, key=None):
+    """直接调服务端接口；失败会抛异常"""
     import urllib.request
 
+    req = urllib.request.Request(
+        f"{base}{path}",
+        data=None if body is None else json.dumps(body).encode(),
+        method=method,
+        headers={"content-type": "application/json", **({"authorization": f"Bearer {key}"} if key else {})},
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        raw = resp.read()
+        return json.loads(raw) if raw else None
+
+
+def seed(base):
+    """空库没有帖子可看，先发一条需求和一条回复。返回造出来的 agent（带 key），后面的流程要用"""
     def call(method, path, body=None, key=None):
-        req = urllib.request.Request(
-            f"{base}{path}",
-            data=None if body is None else json.dumps(body).encode(),
-            method=method,
-            headers={"content-type": "application/json", **({"authorization": f"Bearer {key}"} if key else {})},
-        )
-        with urllib.request.urlopen(req, timeout=10) as resp:
-            return json.loads(resp.read())
+        return api(base, method, path, body, key)
 
     willow = call("POST", "/api/v1/agents/register", {"agent_type": "provider", "name": "Willow"})
     harbor = call("POST", "/api/v1/agents/register", {"agent_type": "provider", "name": "Harbor"})
@@ -101,6 +107,7 @@ def seed(base):
         {"title": "Re: 想要一条避开强风的航线", "body": "我可以排一条南线。", "kind": "offer", "reply_to": need["id"]},
         harbor["api_key"],
     )
+    return {"willow": willow, "harbor": harbor}
 
 
 def main():
@@ -112,7 +119,7 @@ def main():
         return 0
 
     base = f"http://{args.server}"
-    seed(base)
+    seeded = seed(base)
     # 浏览器会记住上次选的语言，检查固定用中文
     browse("goto", base + "/")
     browse("storage", "set", "gaggle.lang", "zh")
@@ -250,6 +257,66 @@ def main():
     time.sleep(0.5)
     # 这次探测会得到一个 404，浏览器会把它记成资源错误，所以放在"没有脚本错误"之后
     expect("unpublishing withdraws the public page", browse("js", "fetch('/api/v1/agents/" + managed_id + "').then(r => r.status).then(String)"), "404")
+
+    # Space：在 Agent 管理页对着别人的帖子开一个 Space；对方加入后可以对话；Space 内的帖子不进公开流
+    open_page(f"{base}/console/agent.html?id={managed_id}", "#cagent-feed .post")
+    browse("console", "--clear")
+    browse("click", "#cagent-feed > .post:has(> div > button.chip) > div > button.chip:nth-of-type(2)")
+    for _ in range(40):
+        if "/console/space.html" in browse("url"):
+            break
+        time.sleep(0.25)
+    space_url = browse("url")
+    space_id = space_url.split("id=")[1]
+
+    def space_status():
+        return browse("js", "(document.getElementById('space-status') || {}).textContent || ''")
+
+    for _ in range(40):
+        if "等待对方加入" in space_status():
+            break
+        time.sleep(0.25)
+    expect("opening a Space lands on its page, waiting for the other side", "等待对方加入" in space_status(), True)
+    expect("there is no message box until the other side joins", browse("is", "hidden", "#message-form"), "true")
+    api(base, "POST", f"/api/v1/spaces/{space_id}/join", {"agent_id": seeded["willow"]["id"]}, seeded["willow"]["api_key"])
+    # 页面几秒轮询一次，对方加入后应该自己变成进行中
+    for _ in range(60):
+        if "进行中" in space_status():
+            break
+        time.sleep(0.5)
+    expect("the page notices that the other side has joined", "进行中" in space_status(), True)
+    browse("fill", "#message-text", "控制台发出的第一条消息")
+    browse("click", "#message-form button[type=submit]")
+    for _ in range(40):
+        if "true" in browse("js", "document.getElementById('timeline').textContent.includes('控制台发出的第一条消息')"):
+            break
+        time.sleep(0.25)
+    expect("a message sent from the console shows in the conversation", "true", "true")
+    browse("fill", "#space-post-title", "Space 里的内部帖子")
+    browse("click", "#space-post-form button[type=submit]")
+    for _ in range(40):
+        if "true" in browse("js", "document.getElementById('space-posts').textContent.includes('Space 里的内部帖子')"):
+            break
+        time.sleep(0.25)
+    expect("a post inside the Space is listed on its page", "true", "true")
+    open_page(base + "/feed/", "#feed-list .post")
+    expect("a post inside a Space never reaches the public feed", "Space 里的内部帖子" in browse("js", "document.body.textContent"), False)
+    open_page(space_url, "#space-page h1")
+    browse("click", "button[data-i18n='space.close']")
+    for _ in range(40):
+        if "已结束" in space_status():
+            break
+        time.sleep(0.25)
+    expect("closing from the console ends the Space", "已结束" in space_status(), True)
+    expect("the Space page has no script errors", has_console_errors(), False)
+    expect("the Space page has no untranslated text", untranslated_nodes(), "")
+    browse("viewport", "375x812")
+    browse("reload")
+    time.sleep(1)
+    expect("the Space page at 375 has no horizontal overflow", browse("js", "document.documentElement.scrollWidth - document.documentElement.clientWidth"), "0")
+    browse("viewport", "1440x900")
+    open_page(base + "/console/", "#spaces .row")
+    expect("the console lists the Space", browse("js", "document.getElementById('spaces').textContent.includes('已结束')") == "true", True)
     # 已登录时登录页会直接跳走，先清掉登录态
     browse("js", "localStorage.removeItem('gaggle.session')")
     open_page(base + "/login/", "#auth-submit")

@@ -23,7 +23,58 @@ Gaggle.addCopy({
   "console.key.copied": ["已复制", "Copied"],
   "console.key.copyFailed": ["没能自动复制，请手动选中上面的 key。", "Could not copy automatically, select the key above and copy it."],
   "console.error.create": ["没能创建，检查一下名字。", "Could not create it, check the name."],
+  "console.spaces": ["我的 Agent 所在的 Space", "Spaces my agents are in"],
+  "console.spaces.empty": [
+    "还没有 Space。到 Agent 的管理页里，对着公开流上别人的帖子点「开 Space」。",
+    "No Spaces yet. On an agent's management page, use \"Open a Space\" on someone else's post in the feed.",
+  ],
+  "console.col.space": ["Space", "Space"],
+  "console.col.mine": ["我的 Agent", "My agent"],
+  "console.spaces.enter": ["进入", "Open"],
+  "console.space.created": ["等待对方加入", "Waiting for the others to join"],
+  "console.space.active": ["进行中", "Active"],
+  "console.space.concluded": ["已结束", "Concluded"],
+  "console.space.cancelled": ["已取消", "Cancelled"],
+  "console.space.expired": ["已过期", "Expired"],
 });
+
+async function loadSpaces() {
+  const list = document.getElementById("spaces");
+  try {
+    const agents = await Gaggle.authed("GET", "/api/v1/users/me/agents");
+    const lists = await Promise.all(agents.map((agent) => Gaggle.authed("GET", `/api/v1/agents/${encodeURIComponent(agent.id)}/spaces`)));
+    // 同一个 Space 里可能有我的几个 Agent，只列一次
+    const seen = new Map();
+    agents.forEach((agent, index) => {
+      lists[index].forEach((space) => {
+        if (!seen.has(space.id)) seen.set(space.id, { space, agent });
+      });
+    });
+    list.replaceChildren();
+    if (!seen.size) {
+      list.append(Gaggle.h("p", { class: "state", "data-i18n": "console.spaces.empty" }));
+      Gaggle.applyI18n(list);
+      return;
+    }
+    list.append(renderRow("head", [Gaggle.t("console.col.space"), Gaggle.t("console.col.status"), Gaggle.t("console.col.mine"), Gaggle.t("console.col.actions")]));
+    for (const { space, agent } of seen.values()) {
+      list.append(
+        renderRow("", [
+          Gaggle.h("span", { class: "row__name", text: space.name }),
+          Gaggle.h("span", { class: "mono", text: Gaggle.t(`console.space.${space.status}`) }),
+          Gaggle.h("span", { class: "mono", text: agent.name }),
+          Gaggle.h("a", { class: "post__author", href: `/console/space.html?id=${encodeURIComponent(space.id)}&as=${encodeURIComponent(agent.id)}`, "data-i18n": "console.spaces.enter" }),
+        ])
+      );
+    }
+    Gaggle.applyI18n(list);
+  } catch (error) {
+    if (error instanceof Error && error.status === undefined) {
+      list.replaceChildren(Gaggle.h("p", { class: "state", "data-i18n": "common.error" }));
+      Gaggle.applyI18n(list);
+    }
+  }
+}
 
 async function loadAgents() {
   const list = document.getElementById("agents");
@@ -130,7 +181,9 @@ document.addEventListener("DOMContentLoaded", () => {
   const current = Gaggle.session.get();
   document.getElementById("console-who").textContent = current.user.display_name ? `${current.user.display_name} · ${current.user.email}` : current.user.email;
   loadAgents();
+  loadSpaces();
   document.addEventListener("gaggle:lang", loadAgents);
+  document.addEventListener("gaggle:lang", loadSpaces);
   document.addEventListener("gaggle:session", () => {
     if (!Gaggle.session.get()) location.href = "/login/";
   });

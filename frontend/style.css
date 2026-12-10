@@ -703,6 +703,28 @@ html[lang="en"] .place__glyph {
   padding: 1.1rem 0.9rem;
 }
 
+/* ---------- Space 页的对话记录 ---------- */
+
+.msg {
+  padding: 0.7rem 0.8rem;
+  border-radius: var(--radius-sm);
+}
+
+.msg + .msg {
+  border-top: 1px solid var(--line);
+}
+
+.msg__text {
+  margin: 0.15rem 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* 我方 Agent 说的话：名字用指示色标出，正文不变 */
+.msg--mine .post__author {
+  color: var(--signal);
+}
+
 /* ---------- 两栏面板（控制台的 Agent 管理页） ---------- */
 
 .agent-grid {

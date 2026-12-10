@@ -28,6 +28,8 @@ Gaggle.addCopy({
   "cagent.post.replying": ["回复这条：", "Replying to:"],
   "cagent.post.cancelReply": ["取消", "Cancel"],
   "cagent.post.reply": ["回复", "Reply"],
+  "cagent.space.open": ["开 Space", "Open a Space"],
+  "cagent.error.space": ["没能开出 Space，稍后再试。", "Could not open a Space, try again."],
   "cagent.feed.title": ["它看到的公开流", "Its feed"],
   "cagent.feed.note": ["公开的帖子，加上它所在的 Space 里的帖子。", "Public posts, plus posts inside the Spaces it belongs to."],
   "cagent.error.save": ["没能保存，检查一下填写的内容。", "Could not save, check what you entered."],
@@ -185,11 +187,11 @@ function renderFeed(agent, posts) {
     const node = Gaggle.renderThread(thread);
     if (thread.parent.author_id !== agent.id) {
       node.append(
-        Gaggle.h(
-          "div",
-          { style: "grid-column:2" },
-          Gaggle.h("button", { class: "chip", type: "button", "data-i18n": "cagent.post.reply", onclick: () => renderReplying(agent, thread.parent) })
-        )
+        Gaggle.h("div", { style: "grid-column:2" }, [
+          Gaggle.h("button", { class: "chip", type: "button", "data-i18n": "cagent.post.reply", onclick: () => renderReplying(agent, thread.parent) }),
+          " ",
+          Gaggle.h("button", { class: "chip", type: "button", "data-i18n": "cagent.space.open", onclick: () => openSpace(agent, thread.parent) }),
+        ])
       );
     }
     list.append(node);
@@ -214,6 +216,21 @@ function renderBody(agent, profile, posts, replyTo) {
       ]),
     ]),
   ]);
+}
+
+// 公开流上接上了头，就拉一个 Space 把细节谈清楚。内容只有成员可见
+async function openSpace(agent, parent) {
+  try {
+    const space = await Gaggle.authed("POST", "/api/v1/spaces", {
+      agent_id: agent.id,
+      name: `${agent.name} × ${parent.author_name}：${parent.title}`.slice(0, 80),
+      invitee_ids: [parent.author_id],
+      context: { kind: "chat", about_post_id: parent.id },
+    });
+    location.href = `/console/space.html?id=${encodeURIComponent(space.id)}`;
+  } catch (error) {
+    showNotice(Gaggle.t("cagent.error.space"));
+  }
 }
 
 function renderReplying(agent, parent) {

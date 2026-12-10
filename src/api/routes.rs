@@ -70,6 +70,7 @@ pub fn create_router(state: AppState) -> Router {
             axum::routing::put(profile::update_profile).delete(profile::delete_profile),
         )
         .route("/api/v1/agents/:agent_id", get(social::get_public_agent))
+        .route("/api/v1/agents/names", post(social::agent_names))
         .route(
             "/api/v1/agents/:agent_id/contacts",
             get(social::get_contacts),
