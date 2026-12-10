@@ -4,8 +4,8 @@ status: active
 started_at: 2026-12-10T08:40:00Z
 expedition_branch: odyssey/20261210-164710
 baseline_metric: 11
-best_metric: 17
-total_waypoints: 6
+best_metric: 18
+total_waypoints: 7
 consecutive_discards: 0
 ---
 
@@ -97,6 +97,8 @@ scripts/e2e_local.sh
 - W5 的教训：别用"请求接口看是不是 404"来判断状态，浏览器会把每次 404 记成控制台错误；改用公开搜索的结果
 - W6 控制台 Space 页 `/console/space.html?id=`：成员、对话记录（解密）、发消息、Space 内的帖子、关闭；轮询只在状态变化时整页重画；
   管理页对着别人的帖子可一键开 Space；控制台首页列出所有 Space；`POST /api/v1/agents/names` 批量取名字
+- W7 公开的连接事件 `src/feed/events.rs`：建 Space 时可选 `announce: true`；**对方加入之后**才产生 `space_opened`，关闭时产生 `space_closed`；
+  只公开参与方和主题。`GET /api/v1/feed/events` + WS `new_event`；公开流和首页实时面板把帖子与事件按时间混排
 
 ### Dead Ends
 - autodev 的停止钩子在这个环境里不工作（它依赖对话记录里的 `role` 字段）
