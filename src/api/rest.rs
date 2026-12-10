@@ -148,7 +148,8 @@ pub async fn get_space(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
     Path(space_id): Path<String>,
-) -> Result<Json<Space>, GaggleError> {
+) -> Result<
+    auth::require_authenticated(&state, &headers).await?;Json<Space>, GaggleError> {
     let space = state
         .space_manager
         .get_space(&space_id)
@@ -179,7 +180,8 @@ pub async fn get_space_messages(
     headers: axum::http::HeaderMap,
     Path(space_id): Path<String>,
     Query(query): Query<MessagesQuery>,
-) -> Result<Json<Vec<SpaceMessage>>, GaggleError> {
+) -> Result<
+    auth::require_authenticated(&state, &headers).await?;Json<Vec<SpaceMessage>>, GaggleError> {
     let space = state
         .space_manager
         .get_space(&space_id)
@@ -213,7 +215,8 @@ pub async fn submit_evidence(
     headers: axum::http::HeaderMap,
     Path(space_id): Path<String>,
     Json(req): Json<EvidenceRequest>,
-) -> Result<Json<EvidenceResponse>, GaggleError> {
+) -> Result<
+    auth::require_authenticated(&state, &headers).await?;Json<EvidenceResponse>, GaggleError> {
     let space = state
         .space_manager
         .get_space(&space_id)
@@ -361,7 +364,8 @@ pub async fn rate_agent(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
     Json(req): Json<RateRequest>,
-) -> Result<(StatusCode, Json<RateResponse>), GaggleError> {
+) -> Result<
+    auth::require_authenticated(&state, &headers).await?;(StatusCode, Json<RateResponse>), GaggleError> {
     // 评分者必须是 Space 成员（或成员的所有者）
     let space = state
         .space_manager
@@ -439,7 +443,8 @@ pub async fn transcript_integrity(
     State(state): State<AppState>,
     headers: axum::http::HeaderMap,
     Path(space_id): Path<String>,
-) -> Result<Json<TranscriptIntegrityReport>, GaggleError> {
+) -> Result<
+    auth::require_authenticated(&state, &headers).await?;Json<TranscriptIntegrityReport>, GaggleError> {
     use crate::negotiation::integrity;
 
     let space = state

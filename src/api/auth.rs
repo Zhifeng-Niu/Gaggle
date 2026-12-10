@@ -79,6 +79,16 @@ pub async fn caller_of(
     resolve_caller(state, bearer_token(headers)?).await
 }
 
+/// 只要求带了有效身份，不涉及具体资源
+pub async fn require_authenticated(
+    state: &super::rest::AppState,
+    headers: &axum::http::HeaderMap,
+) -> Result<Caller, crate::error::GaggleError> {
+    let caller = caller_of(state, headers).await?;
+    require_identified(caller.as_ref())?;
+    Ok(caller.unwrap())
+}
+
 /// 要求调用者能代表指定 agent
 pub async fn require_agent(
     state: &super::rest::AppState,
