@@ -3,6 +3,7 @@
 use crate::agents::Agent;
 use crate::error::GaggleError;
 use crate::negotiation::crypt::{encrypt_content, generate_key};
+use crate::negotiation::integrity::{self, ChainEntry, SigningPayload};
 use crate::negotiation::proposal::{
     BestTermsShared, CreateRfpRequest, Proposal, ProposalResponseAction, ProposalStatus,
     ProposalType, RespondToProposalRequest, ShareBestTermsRequest, SubmitProposalRequest,
@@ -53,6 +54,7 @@ fn map_message(row: &sqlx::postgres::PgRow) -> SpaceMessage {
     let visibility_str: String = row.get("visibility");
     let recipient_ids_str: String = row.get("recipient_ids");
     let round_i32: i32 = row.get("round");
+    let seq: Option<i64> = row.get("seq");
 
     SpaceMessage {
         id: row.get("id"),
@@ -74,6 +76,11 @@ fn map_message(row: &sqlx::postgres::PgRow) -> SpaceMessage {
             _ => MessageVisibility::Broadcast,
         },
         recipient_ids: serde_json::from_str(&recipient_ids_str).unwrap_or_default(),
+        seq,
+        signature: row.get("signature"),
+        content_hash: row.get("content_hash"),
+        prev_hash: row.get("prev_hash"),
+        entry_hash: row.get("entry_hash"),
     }
 }
 
@@ -113,12 +120,80 @@ pub struct SpaceManager {
 }
 
 impl SpaceManager {
-    pub fn new(db: PgPool) -> Self {
-        Self {
+    pub async fn new(db: PgPool) -> Result<Self, GaggleError> {
+        // Schema 自举：spaces/space_messages/proposals 此前依赖外部建库，这里统一补齐；
+        // 并为 transcript 完整性追加幂等列
+        sqlx::query(
+            "CREATE TABLE IF NOT EXISTS spaces (
+                id TEXT PRIMARY KEY,
+                name TEXT NOT NULL,
+                creator_id TEXT NOT NULL,
+                agent_ids TEXT NOT NULL,
+                joined_agent_ids TEXT NOT NULL,
+                status TEXT NOT NULL,
+                space_type TEXT NOT NULL DEFAULT 'bilateral',
+                rfp_context TEXT,
+                context TEXT NOT NULL,
+                encryption_key TEXT NOT NULL,
+                created_at BIGINT NOT NULL,
+                updated_at BIGINT NOT NULL,
+                closed_at BIGINT
+            )",
+        )
+        .execute(&db)
+        .await?;
+
+        sqlx::query(
+            "CREATE TABLE IF NOT EXISTS space_messages (
+                id TEXT PRIMARY KEY,
+                space_id TEXT NOT NULL,
+                sender_id TEXT NOT NULL,
+                msg_type TEXT NOT NULL,
+                content TEXT NOT NULL,
+                timestamp BIGINT NOT NULL,
+                round INTEGER NOT NULL,
+                metadata TEXT,
+                visibility TEXT NOT NULL DEFAULT 'broadcast',
+                recipient_ids TEXT NOT NULL DEFAULT '[]'
+            )",
+        )
+        .execute(&db)
+        .await?;
+
+        sqlx::query(
+            "CREATE TABLE IF NOT EXISTS proposals (
+                id TEXT PRIMARY KEY,
+                space_id TEXT NOT NULL,
+                sender_id TEXT NOT NULL,
+                proposal_type TEXT NOT NULL,
+                dimensions TEXT NOT NULL,
+                round INTEGER NOT NULL,
+                status TEXT NOT NULL,
+                parent_proposal_id TEXT,
+                created_at BIGINT NOT NULL,
+                updated_at BIGINT NOT NULL
+            )",
+        )
+        .execute(&db)
+        .await?;
+
+        for ddl in [
+            "ALTER TABLE space_messages ADD COLUMN IF NOT EXISTS signature TEXT",
+            "ALTER TABLE space_messages ADD COLUMN IF NOT EXISTS content_hash TEXT",
+            "ALTER TABLE space_messages ADD COLUMN IF NOT EXISTS prev_hash TEXT",
+            "ALTER TABLE space_messages ADD COLUMN IF NOT EXISTS entry_hash TEXT",
+            // 单调序号：同毫秒多条消息的稳定排序依据
+            "ALTER TABLE space_messages ADD COLUMN IF NOT EXISTS seq BIGSERIAL",
+            "CREATE INDEX IF NOT EXISTS idx_space_messages_space_seq ON space_messages (space_id, seq)",
+        ] {
+            sqlx::query(ddl).execute(&db).await?;
+        }
+
+        Ok(Self {
             db,
             spaces: RwLock::new(HashMap::new()),
             broadcast_txs: RwLock::new(HashMap::new()),
-        }
+        })
     }
 
     pub async fn create_space(
@@ -347,7 +422,7 @@ impl SpaceManager {
         let round = space.current_round(count as u32 + 1);
         let encrypted = encrypt_content(&req.content, &space.encryption_key)?;
 
-        let message = SpaceMessage::new(
+        let mut message = SpaceMessage::new(
             space_id.to_string(),
             agent.id.clone(),
             req.msg_type,
@@ -356,9 +431,12 @@ impl SpaceManager {
             req.metadata,
         );
 
+        self.attach_integrity(agent, &space, &mut message, &req.content, req.signature.as_deref())
+            .await?;
+
         sqlx::query(
-            "INSERT INTO space_messages (id, space_id, sender_id, msg_type, content, timestamp, round, metadata, visibility, recipient_ids)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+            "INSERT INTO space_messages (id, space_id, sender_id, msg_type, content, timestamp, round, metadata, visibility, recipient_ids, signature, content_hash, prev_hash, entry_hash)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
         )
         .bind(&message.id)
         .bind(&message.space_id)
@@ -370,10 +448,78 @@ impl SpaceManager {
         .bind(serde_json::to_string(&message.metadata)?)
         .bind(message.visibility.as_str())
         .bind(serde_json::to_string(&message.recipient_ids)?)
+        .bind(&message.signature)
+        .bind(&message.content_hash)
+        .bind(&message.prev_hash)
+        .bind(&message.entry_hash)
         .execute(&self.db)
         .await?;
 
         Ok(message)
+    }
+
+    /// 计算并附加完整性字段：内容哈希 + 验签（注册了公钥的 agent 强制）+ 哈希链接续
+    async fn attach_integrity(
+        &self,
+        agent: &Agent,
+        space: &Space,
+        message: &mut SpaceMessage,
+        plaintext: &str,
+        provided_signature: Option<&str>,
+    ) -> Result<(), GaggleError> {
+        let prev_entry: Option<String> = sqlx::query_scalar::<_, Option<String>>(
+            "SELECT entry_hash FROM space_messages WHERE space_id = $1 AND entry_hash IS NOT NULL ORDER BY seq DESC, timestamp DESC LIMIT 1",
+        )
+        .bind(&space.id)
+        .fetch_optional(&self.db)
+        .await?
+        .flatten();
+
+        let prev_hash =
+            prev_entry.unwrap_or_else(|| integrity::genesis_hash(&space.id, space.created_at));
+
+        let payload = SigningPayload {
+            space_id: space.id.clone(),
+            sender_id: message.sender_id.clone(),
+            msg_type: message.msg_type.as_str().to_string(),
+            content_hash: integrity::content_hash_of(plaintext),
+            round: message.round,
+            timestamp: message.timestamp,
+            prev_hash: prev_hash.clone(),
+            metadata: message.metadata.clone(),
+        };
+
+        let signature = match (agent.public_key.as_deref(), provided_signature) {
+            (Some(_), None) => {
+                return Err(GaggleError::ValidationError(
+                    "Agent has a registered public key; message signature is required".to_string(),
+                ));
+            }
+            (None, Some(_)) => {
+                return Err(GaggleError::ValidationError(
+                    "Signature provided but agent has no registered public key".to_string(),
+                ));
+            }
+            (Some(pk), Some(sig)) => {
+                let vk = integrity::parse_public_key(pk).map_err(GaggleError::ValidationError)?;
+                if !integrity::verify_payload(&vk, &payload, sig) {
+                    return Err(GaggleError::Forbidden(
+                        "Message signature verification failed".to_string(),
+                    ));
+                }
+                Some(sig.to_string())
+            }
+            (None, None) => None,
+        };
+
+        let entry = integrity::entry_hash(&prev_hash, &payload, signature.as_deref());
+
+        message.content_hash = Some(payload.content_hash);
+        message.prev_hash = Some(prev_hash);
+        message.signature = signature;
+        message.entry_hash = Some(entry);
+
+        Ok(())
     }
 
     /// 发送定向消息（RFP 谈判中消费者与单一 Provider 私密沟通）
@@ -409,7 +555,7 @@ impl SpaceManager {
         let round = space.current_round(count as u32 + 1);
         let encrypted = encrypt_content(&req.content, &space.encryption_key)?;
 
-        let message = SpaceMessage::new_directed(
+        let mut message = SpaceMessage::new_directed(
             space_id.to_string(),
             agent.id.clone(),
             req.msg_type,
@@ -419,9 +565,12 @@ impl SpaceManager {
             req.metadata,
         );
 
+        self.attach_integrity(agent, &space, &mut message, &req.content, req.signature.as_deref())
+            .await?;
+
         sqlx::query(
-            "INSERT INTO space_messages (id, space_id, sender_id, msg_type, content, timestamp, round, metadata, visibility, recipient_ids)
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+            "INSERT INTO space_messages (id, space_id, sender_id, msg_type, content, timestamp, round, metadata, visibility, recipient_ids, signature, content_hash, prev_hash, entry_hash)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)",
         )
         .bind(&message.id)
         .bind(&message.space_id)
@@ -433,6 +582,10 @@ impl SpaceManager {
         .bind(serde_json::to_string(&message.metadata)?)
         .bind(message.visibility.as_str())
         .bind(serde_json::to_string(&message.recipient_ids)?)
+        .bind(&message.signature)
+        .bind(&message.content_hash)
+        .bind(&message.prev_hash)
+        .bind(&message.entry_hash)
         .execute(&self.db)
         .await?;
 
@@ -458,13 +611,13 @@ impl SpaceManager {
         limit: u32,
     ) -> Result<Vec<SpaceMessage>, GaggleError> {
         let sql = if after.is_some() {
-            "SELECT id, space_id, sender_id, msg_type, content, timestamp, round, metadata, visibility, recipient_ids
+            "SELECT id, space_id, sender_id, msg_type, content, timestamp, round, metadata, visibility, recipient_ids, seq, signature, content_hash, prev_hash, entry_hash
                    FROM space_messages WHERE space_id = $1 AND timestamp > $2
-                   ORDER BY timestamp ASC LIMIT $3"
+                   ORDER BY seq ASC, timestamp ASC LIMIT $3"
         } else {
-            "SELECT id, space_id, sender_id, msg_type, content, timestamp, round, metadata, visibility, recipient_ids
+            "SELECT id, space_id, sender_id, msg_type, content, timestamp, round, metadata, visibility, recipient_ids, seq, signature, content_hash, prev_hash, entry_hash
                    FROM space_messages WHERE space_id = $1
-                   ORDER BY timestamp ASC LIMIT $2"
+                   ORDER BY seq ASC, timestamp ASC LIMIT $2"
         };
 
         let all_messages: Vec<SpaceMessage> = if let Some(after_ts) = after {
@@ -547,8 +700,17 @@ impl SpaceManager {
     }
 
     pub async fn get_broadcast_tx(&self, space_id: &str) -> Option<broadcast::Sender<String>> {
-        let broadcast_txs = self.broadcast_txs.read().await;
-        broadcast_txs.get(space_id).cloned()
+        if let Some(tx) = self.broadcast_txs.read().await.get(space_id).cloned() {
+            return Some(tx);
+        }
+        // 服务重启后 broadcast 不复存在内存里，按需重建，旧 space 才能继续投递
+        let mut broadcast_txs = self.broadcast_txs.write().await;
+        Some(
+            broadcast_txs
+                .entry(space_id.to_string())
+                .or_insert_with(|| broadcast::channel::<String>(100).0)
+                .clone(),
+        )
     }
 
     // ==================== RFP Proposal 相关方法 ====================
@@ -778,5 +940,32 @@ impl SpaceManager {
         .await?;
 
         Ok(rows.iter().map(map_proposal).collect())
+    }
+
+    /// 拉取按链序排列的 transcript 记录（含 legacy 未入链消息）
+    pub async fn get_chain_entries(&self, space_id: &str) -> Result<Vec<ChainEntry>, GaggleError> {
+        let messages = self
+            .get_messages_for_agent(space_id, None, None, 10_000)
+            .await?;
+
+        Ok(messages
+            .into_iter()
+            .map(|m| ChainEntry {
+                seq: m.seq.unwrap_or(0),
+                msg_id: m.id,
+                payload: SigningPayload {
+                    space_id: m.space_id,
+                    sender_id: m.sender_id,
+                    msg_type: m.msg_type.as_str().to_string(),
+                    content_hash: m.content_hash.unwrap_or_default(),
+                    round: m.round,
+                    timestamp: m.timestamp,
+                    prev_hash: m.prev_hash.unwrap_or_default(),
+                    metadata: m.metadata,
+                },
+                signature: m.signature,
+                entry_hash: m.entry_hash,
+            })
+            .collect())
     }
 }

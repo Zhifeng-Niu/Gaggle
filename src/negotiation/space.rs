@@ -241,6 +241,21 @@ pub struct SpaceMessage {
     /// 接收者 IDs（定向消息时使用）
     #[serde(default)]
     pub recipient_ids: Vec<String>,
+    /// 单调序号（数据库序列，链排序依据）
+    #[serde(default)]
+    pub seq: Option<i64>,
+    /// 发送者 Ed25519 签名（base64，覆盖 SigningPayload）—— L1 证据
+    #[serde(default)]
+    pub signature: Option<String>,
+    /// 明文内容 SHA-256（hex）
+    #[serde(default)]
+    pub content_hash: Option<String>,
+    /// 哈希链：上一条 entry_hash（首条为 genesis_hash）
+    #[serde(default)]
+    pub prev_hash: Option<String>,
+    /// 哈希链：本条 entry_hash = H(prev || payload || sig)
+    #[serde(default)]
+    pub entry_hash: Option<String>,
 }
 
 impl SpaceMessage {
@@ -264,6 +279,11 @@ impl SpaceMessage {
             metadata,
             visibility: MessageVisibility::Broadcast,
             recipient_ids: Vec::new(),
+            seq: None,
+            signature: None,
+            content_hash: None,
+            prev_hash: None,
+            entry_hash: None,
         }
     }
 
@@ -288,6 +308,11 @@ impl SpaceMessage {
             metadata,
             visibility: MessageVisibility::Directed,
             recipient_ids,
+            seq: None,
+            signature: None,
+            content_hash: None,
+            prev_hash: None,
+            entry_hash: None,
         }
     }
 
@@ -342,6 +367,9 @@ pub struct SendMessageRequest {
     pub content: String,
     #[serde(default)]
     pub metadata: Option<JsonValue>,
+    /// Ed25519 签名（base64），覆盖 SigningPayload；agent 注册公钥后必填
+    #[serde(default)]
+    pub signature: Option<String>,
 }
 
 /// 关闭Space请求

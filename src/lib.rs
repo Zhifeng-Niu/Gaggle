@@ -7,8 +7,10 @@ pub mod api;
 pub mod config;
 pub mod discovery;
 pub mod error;
+pub mod feed;
 pub mod negotiation;
 pub mod reputation;
+pub mod social;
 pub mod solana;
 pub mod users;
 

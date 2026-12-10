@@ -14,6 +14,8 @@ use gaggle::config::Config;
 use gaggle::discovery::DiscoveryStore;
 use gaggle::negotiation::SpaceManager;
 use gaggle::reputation::ReputationStore;
+use gaggle::feed::PostStore;
+use gaggle::social::ConnectionStore;
 use gaggle::users::UserStore;
 
 use sqlx::postgres::PgPoolOptions;
@@ -51,8 +53,8 @@ async fn main() -> anyhow::Result<()> {
     let user_store = Arc::new(user_store);
     tracing::info!("User store initialized");
 
-    // 初始化Space管理器（使用共享连接池）
-    let space_manager = SpaceManager::new(db_pool);
+    // 初始化Space管理器（使用共享连接池，含 schema 自举）
+    let space_manager = SpaceManager::new(db_pool).await?;
     let space_manager = Arc::new(space_manager);
     tracing::info!("Space manager initialized");
 
@@ -66,6 +68,16 @@ async fn main() -> anyhow::Result<()> {
     let reputation_store = Arc::new(reputation_store);
     tracing::info!("Reputation store initialized");
 
+    // 初始化联系人关系存储
+    let connections = ConnectionStore::new(&config.database_url).await?;
+    let connections = Arc::new(connections);
+    tracing::info!("Connection store initialized");
+
+    // 初始化帖子存储
+    let posts = PostStore::new(&config.database_url).await?;
+    let posts = Arc::new(posts);
+    tracing::info!("Post store initialized");
+
     // 创建应用状态
     let state = AppState {
         registry,
@@ -74,6 +86,8 @@ async fn main() -> anyhow::Result<()> {
         discovery_store,
         reputation_store,
         online_agents: Arc::new(RwLock::new(HashMap::new())),
+        connections,
+        posts,
     };
 
     // 创建Router

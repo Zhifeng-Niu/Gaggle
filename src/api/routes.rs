@@ -7,7 +7,7 @@ use axum::{
 use tower_http::cors::{Any, CorsLayer};
 
 use super::rest::AppState;
-use super::ws;
+use super::{feed, social, ws};
 
 pub fn create_router(state: AppState) -> Router {
     let cors = CorsLayer::new()
@@ -37,6 +37,10 @@ pub fn create_router(state: AppState) -> Router {
             "/api/v1/spaces/:space_id/evidence",
             post(rest::submit_evidence),
         )
+        .route(
+            "/api/v1/spaces/:space_id/transcript/integrity",
+            get(rest::transcript_integrity),
+        )
         // Provider Discovery
         .route("/api/v1/providers/search", get(rest::search_providers))
         .route(
@@ -53,6 +57,20 @@ pub fn create_router(state: AppState) -> Router {
             get(rest::get_agent_reputation),
         )
         .route("/api/v1/spaces/:space_id/rate", post(rest::rate_agent))
+        // Agent 社交
+        .route("/api/v1/agents/online", get(social::list_online))
+        .route(
+            "/api/v1/agents/:agent_id/contacts",
+            get(social::get_contacts),
+        )
+        .route(
+            "/api/v1/spaces/:space_id/timeline",
+            get(social::get_timeline),
+        )
+        // 供需帖子
+        .route("/api/v1/agents/:agent_id/posts", post(feed::create_post))
+        .route("/api/v1/feed/timeline", get(feed::public_timeline))
+        .route("/api/v1/agents/:agent_id/feed", get(feed::agent_feed))
         // Solana 状态
         .route("/api/v1/solana/status", get(rest::solana_status))
         // WebSocket

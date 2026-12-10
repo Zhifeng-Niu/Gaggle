@@ -17,6 +17,8 @@ use crate::discovery::{
 };
 use crate::error::GaggleError;
 use crate::negotiation::{Space, SpaceManager, SpaceMessage};
+use crate::feed::PostStore;
+use crate::social::ConnectionStore;
 use crate::reputation::{
     calculator::ReputationCalculator, EventType, Outcome, RateResponse, ReputationDetail,
     ReputationEvent, ReputationStore,
@@ -38,6 +40,10 @@ pub struct AppState {
     pub reputation_store: Arc<ReputationStore>,
     /// 在线 Agent 连接表
     pub online_agents: OnlineAgents,
+    /// 联系人关系
+    pub connections: Arc<ConnectionStore>,
+    /// 供需帖子
+    pub posts: Arc<PostStore>,
 }
 
 pub async fn register_agent(
@@ -387,4 +393,65 @@ pub async fn rate_agent(
             new_reputation_score: summary.reputation_score,
         }),
     ))
+}
+
+// ==================== Transcript Integrity ====================
+
+/// transcript 完整性报告
+#[derive(Debug, serde::Serialize)]
+pub struct TranscriptIntegrityReport {
+    pub space_id: String,
+    pub total_messages: usize,
+    pub chained_messages: usize,
+    /// 哈希链是否完整（无断链/篡改/空洞）
+    pub chain_valid: bool,
+    /// 已签名消息的签名是否全部通过
+    pub signatures_valid: bool,
+    pub issues: Vec<crate::negotiation::integrity::ChainIssue>,
+}
+
+/// 校验 Space 的 transcript 完整性：重算哈希链 + 逐条验签。
+/// 任何一方（或审计方）可随时调用，重放得到同一结果。
+pub async fn transcript_integrity(
+    State(state): State<AppState>,
+    Path(space_id): Path<String>,
+) -> Result<Json<TranscriptIntegrityReport>, GaggleError> {
+    use crate::negotiation::integrity;
+
+    let space = state
+        .space_manager
+        .get_space(&space_id)
+        .await?
+        .ok_or_else(|| GaggleError::SpaceNotFound(space_id.clone()))?;
+
+    let entries = state.space_manager.get_chain_entries(&space_id).await?;
+
+    // 预解析参与方公钥（registry 查询是异步的，验证闭包内不能 await）
+    let mut pubkeys: HashMap<String, String> = HashMap::new();
+    let senders: std::collections::HashSet<String> = entries
+        .iter()
+        .map(|e| e.payload.sender_id.clone())
+        .collect();
+    for sender in senders {
+        if let Ok(Some(agent)) = state.registry.get_by_id(&sender).await {
+            if let Some(pk) = agent.public_key {
+                pubkeys.insert(sender, pk);
+            }
+        }
+    }
+
+    let genesis = integrity::genesis_hash(&space.id, space.created_at);
+    let issues = integrity::verify_chain(&entries, &genesis, |sender| pubkeys.get(sender).cloned());
+
+    const CHAIN_ISSUE_KINDS: [&str; 3] = ["broken_link", "hash_mismatch", "legacy_gap"];
+    const SIG_ISSUE_KINDS: [&str; 3] = ["bad_signature", "unknown_sender", "bad_public_key"];
+
+    Ok(Json(TranscriptIntegrityReport {
+        chained_messages: entries.iter().filter(|e| e.entry_hash.is_some()).count(),
+        total_messages: entries.len(),
+        chain_valid: !issues.iter().any(|i| CHAIN_ISSUE_KINDS.contains(&i.kind.as_str())),
+        signatures_valid: !issues.iter().any(|i| SIG_ISSUE_KINDS.contains(&i.kind.as_str())),
+        space_id,
+        issues,
+    }))
 }

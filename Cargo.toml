@@ -29,6 +29,9 @@ sha2 = "0.10"
 rand = "0.8"
 argon2 = "0.5"
 
+# 消息签名与 transcript 完整性（Ed25519，L1 证据 + 哈希链）
+ed25519-dalek = "2"
+
 # Utilities
 uuid = { version = "1", features = ["v4", "serde"] }
 chrono = { version = "0.4", features = ["serde"] }

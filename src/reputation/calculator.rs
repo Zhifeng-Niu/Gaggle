@@ -74,7 +74,7 @@ impl ReputationCalculator {
 
         // 计算最近性权重
         let now = Utc::now().timestamp();
-        let recency_weight = self.calculate_recency_weight(&events, now);
+        let recency_weight = Self::calculate_recency_weight(&events, now);
 
         // 综合评分公式：
         // score = (0.40 * fulfillment_rate + 0.25 * (avg_rating/5.0) + 0.20 * success_rate + 0.15 * recency_weight) * 100
@@ -105,7 +105,7 @@ impl ReputationCalculator {
     /// 计算最近性权重
     /// 最近30天的事件权重更高，线性衰减
     /// 最新事件权重为 1.0，30天前的事件权重为 0.0
-    fn calculate_recency_weight(&self, events: &[ReputationEvent], now: i64) -> f64 {
+    fn calculate_recency_weight(events: &[ReputationEvent], now: i64) -> f64 {
         if events.is_empty() {
             return 0.0;
         }
@@ -175,10 +175,6 @@ mod tests {
 
     #[test]
     fn test_recency_weight_calculation() {
-        let calculator = ReputationCalculator {
-            store: Arc::new(ReputationStore::new(":memory:").unwrap()),
-        };
-
         let now = Utc::now().timestamp();
 
         // 测试：今天的事件应该有接近 1.0 的权重
@@ -193,7 +189,7 @@ mod tests {
             created_at: now,
         };
 
-        let weight = calculator.calculate_recency_weight(&[recent_event.clone()], now);
+        let weight = ReputationCalculator::calculate_recency_weight(&[recent_event.clone()], now);
         assert!(weight > 0.9, "Recent event should have high weight");
 
         // 测试：30天前的事件应该有接近 0.0 的权重
@@ -203,7 +199,7 @@ mod tests {
             ..recent_event
         };
 
-        let weight = calculator.calculate_recency_weight(&[old_event], now);
+        let weight = ReputationCalculator::calculate_recency_weight(&[old_event], now);
         assert!(weight < 0.1, "Old event should have low weight");
     }
 }

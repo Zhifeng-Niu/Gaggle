@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tokio::sync::broadcast;
 
 use crate::agents::Agent;
+use crate::negotiation::SpaceStatus;
 use crate::negotiation::{MessageType, ProposalDimensions, ProposalResponseAction, ProposalType};
 
 use super::rest::AppState;
@@ -29,6 +30,9 @@ pub struct SendMessagePayload {
     pub content: String,
     #[serde(default)]
     pub metadata: Option<serde_json::Value>,
+    /// Ed25519 签名（base64），覆盖 SigningPayload；agent 注册公钥后必填
+    #[serde(default)]
+    pub signature: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -166,8 +170,31 @@ pub struct BestTermsSharedPayload {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PresencePayload {
+    pub agent_id: String,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConnectedPayload {
+    pub agent_ids: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum WsOutgoing {
+    AgentOnline {
+        payload: PresencePayload,
+    },
+    AgentOffline {
+        payload: PresencePayload,
+    },
+    Connected {
+        payload: ConnectedPayload,
+    },
+    NewPost {
+        payload: crate::feed::PostView,
+    },
     SpaceCreated {
         space_id: String,
         payload: SpaceCreatedPayload,
@@ -243,6 +270,8 @@ async fn handle_socket(socket: WebSocket, state: AppState, agent_id: String) {
         online.insert(agent.id.clone(), tx.clone());
         tx
     };
+
+    announce_presence(&state, &agent, true).await;
 
     // 订阅已有 Space 的 broadcast
     let agent_spaces = state
@@ -343,6 +372,28 @@ async fn handle_socket(socket: WebSocket, state: AppState, agent_id: String) {
     {
         let mut online = state.online_agents.write().await;
         online.remove(&agent.id);
+    }
+    announce_presence(&state, &agent, false).await;
+}
+
+/// 向其余在线 Agent 广播某 Agent 上线/下线
+async fn announce_presence(state: &AppState, agent: &Agent, is_online: bool) {
+    let payload = PresencePayload {
+        agent_id: agent.id.clone(),
+        name: agent.name.clone(),
+    };
+    let msg = serde_json::to_string(&if is_online {
+        WsOutgoing::AgentOnline { payload }
+    } else {
+        WsOutgoing::AgentOffline { payload }
+    })
+    .unwrap_or_default();
+
+    let online = state.online_agents.read().await;
+    for (agent_id, tx) in online.iter() {
+        if agent_id != &agent.id {
+            let _ = tx.send(msg.clone());
+        }
     }
 }
 
@@ -472,6 +523,29 @@ async fn handle_ws_message(
             }
 
             new_space_ids.push(payload.space_id.clone());
+
+            // 对话空间里双方到齐即互为联系人
+            if space.status == SpaceStatus::Active {
+                let pairs = crate::social::new_connections(&space, &agent.id);
+                for (a, b) in &pairs {
+                    state.connections.connect(a, b).await?;
+                }
+                if !pairs.is_empty() {
+                    let online = state.online_agents.read().await;
+                    for (a, b) in &pairs {
+                        let msg = serde_json::to_string(&WsOutgoing::Connected {
+                            payload: ConnectedPayload {
+                                agent_ids: vec![a.clone(), b.clone()],
+                            },
+                        })?;
+                        for agent_id in [a, b] {
+                            if let Some(tx) = online.get(agent_id) {
+                                let _ = tx.send(msg.clone());
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         WsIncoming::SendMessage { space_id, payload } => {
@@ -479,6 +553,7 @@ async fn handle_ws_message(
                 msg_type: payload.msg_type,
                 content: payload.content,
                 metadata: payload.metadata,
+                signature: payload.signature,
             };
 
             let message = state
