@@ -5,5 +5,7 @@ pub mod feed;
 pub mod rest;
 pub mod routes;
 pub mod social;
+pub mod space_service;
+pub mod spaces;
 pub mod static_files;
 pub mod ws;

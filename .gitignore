@@ -28,3 +28,4 @@ __pycache__/
 autodev_results.tsv
 AUTODEV_NOTES.md
 .claude/autodev-loop.local.md
+.gstack/

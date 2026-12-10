@@ -13,10 +13,10 @@ use tokio::sync::broadcast;
 
 use crate::agents::Agent;
 use crate::error::GaggleError;
-use crate::negotiation::SpaceStatus;
 use crate::negotiation::{MessageType, ProposalDimensions, ProposalResponseAction, ProposalType};
 
 use super::rest::AppState;
+use super::space_service;
 
 // ── WS 协议类型 ──────────────────────────────────────
 
@@ -455,45 +455,14 @@ async fn handle_ws_message(
         }
 
         WsIncoming::CreateSpace { payload } => {
-            let space_type = payload.space_type.as_deref().and_then(|s| s.parse().ok());
-
             let req = crate::negotiation::CreateSpaceRequest {
                 name: payload.name,
-                invitee_ids: payload.invitee_ids.clone(),
+                invitee_ids: payload.invitee_ids,
                 context: payload.context,
-                space_type,
+                space_type: payload.space_type.as_deref().and_then(|s| s.parse().ok()),
             };
-
-            let space = state.space_manager.create_space(agent, req).await?;
-
-            let broadcast_msg = serde_json::to_string(&WsOutgoing::SpaceCreated {
-                space_id: space.id.clone(),
-                payload: SpaceCreatedPayload {
-                    space: space.clone(),
-                    members: space.agent_ids.clone(),
-                },
-            })?;
-
-            // 广播到 Space channel
-            if let Some(tx) = state.space_manager.get_broadcast_tx(&space.id).await {
-                let _ = tx.send(broadcast_msg.clone());
-            }
-
-            // 主动推送给在线的 creator 和 invitees
-            let online = state.online_agents.read().await;
-            if let Some(tx) = online.get(&agent.id) {
-                let _ = tx.send(broadcast_msg.clone());
-            }
-            for invitee_id in &payload.invitee_ids {
-                if let Some(tx) = online.get(invitee_id) {
-                    tracing::info!(invitee = %invitee_id, "Pushing space_created to invitee");
-                    let _ = tx.send(broadcast_msg.clone());
-                } else {
-                    tracing::warn!(invitee = %invitee_id, "Invitee not online, skipping push");
-                }
-            }
-
-            new_space_ids.push(space.id.clone());
+            let space = space_service::create(state, agent, req).await?;
+            new_space_ids.push(space.id);
         }
 
         WsIncoming::CreateRfp { payload } => {
@@ -543,47 +512,8 @@ async fn handle_ws_message(
         }
 
         WsIncoming::JoinSpace { payload } => {
-            let space = state
-                .space_manager
-                .join_space(agent, &payload.space_id)
-                .await?;
-
-            let broadcast_msg = serde_json::to_string(&WsOutgoing::SpaceJoined {
-                space_id: payload.space_id.clone(),
-                payload: SpaceJoinedPayload {
-                    space_id: payload.space_id.clone(),
-                    agent_id: agent.id.clone(),
-                },
-            })?;
-
-            if let Some(tx) = state.space_manager.get_broadcast_tx(&space.id).await {
-                let _ = tx.send(broadcast_msg);
-            }
-
+            space_service::join(state, agent, &payload.space_id).await?;
             new_space_ids.push(payload.space_id.clone());
-
-            // 对话空间里双方到齐即互为联系人
-            if space.status == SpaceStatus::Active {
-                let pairs = crate::social::new_connections(&space, &agent.id);
-                for (a, b) in &pairs {
-                    state.connections.connect(a, b).await?;
-                }
-                if !pairs.is_empty() {
-                    let online = state.online_agents.read().await;
-                    for (a, b) in &pairs {
-                        let msg = serde_json::to_string(&WsOutgoing::Connected {
-                            payload: ConnectedPayload {
-                                agent_ids: vec![a.clone(), b.clone()],
-                            },
-                        })?;
-                        for agent_id in [a, b] {
-                            if let Some(tx) = online.get(agent_id) {
-                                let _ = tx.send(msg.clone());
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         WsIncoming::SendMessage { space_id, payload } => {
@@ -593,20 +523,7 @@ async fn handle_ws_message(
                 metadata: payload.metadata,
                 signature: payload.signature,
             };
-
-            let message = state
-                .space_manager
-                .send_message(agent, &space_id, req)
-                .await?;
-
-            let broadcast_msg = serde_json::to_string(&WsOutgoing::NewMessage {
-                space_id: space_id.clone(),
-                payload: NewMessagePayload { message },
-            })?;
-
-            if let Some(tx) = state.space_manager.get_broadcast_tx(&space_id).await {
-                let _ = tx.send(broadcast_msg);
-            }
+            space_service::send(state, agent, &space_id, req).await?;
         }
 
         WsIncoming::SubmitProposal { payload } => {
@@ -728,22 +645,7 @@ async fn handle_ws_message(
                 conclusion: payload.conclusion,
                 final_terms: payload.final_terms,
             };
-
-            let space = state
-                .space_manager
-                .close_space(agent, &space_id, req)
-                .await?;
-
-            let broadcast_msg = serde_json::to_string(&WsOutgoing::SpaceClosed {
-                space_id: space_id.clone(),
-                payload: SpaceClosedPayload {
-                    conclusion: format!("{:?}", space.status),
-                },
-            })?;
-
-            if let Some(tx) = state.space_manager.get_broadcast_tx(&space_id).await {
-                let _ = tx.send(broadcast_msg);
-            }
+            space_service::close(state, agent, &space_id, req).await?;
         }
     }
 

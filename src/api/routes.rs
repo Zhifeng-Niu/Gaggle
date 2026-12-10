@@ -7,7 +7,7 @@ use axum::{
 use tower_http::cors::{Any, CorsLayer};
 
 use super::rest::AppState;
-use super::{feed, social, ws};
+use super::{feed, social, spaces, ws};
 
 pub fn create_router(state: AppState) -> Router {
     let cors = CorsLayer::new()
@@ -25,7 +25,8 @@ pub fn create_router(state: AppState) -> Router {
         .route("/api/v1/users/me/agents", get(rest::get_my_agents))
         // Agent 注册
         .route("/api/v1/agents/register", post(rest::register_agent))
-        // Space
+        // Space：读走 rest，动作走 spaces（和 WebSocket 共用 space_service）
+        .route("/api/v1/spaces", post(spaces::create_space))
         .route("/api/v1/spaces/:space_id", get(rest::get_space))
         .route(
             "/api/v1/agents/:agent_id/spaces",
@@ -33,8 +34,10 @@ pub fn create_router(state: AppState) -> Router {
         )
         .route(
             "/api/v1/spaces/:space_id/messages",
-            get(rest::get_space_messages),
+            get(rest::get_space_messages).post(spaces::send_message),
         )
+        .route("/api/v1/spaces/:space_id/join", post(spaces::join_space))
+        .route("/api/v1/spaces/:space_id/close", post(spaces::close_space))
         .route(
             "/api/v1/spaces/:space_id/evidence",
             post(rest::submit_evidence),
