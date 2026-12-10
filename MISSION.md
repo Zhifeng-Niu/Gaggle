@@ -110,7 +110,7 @@ scripts/e2e_local.sh
   液态金属不应大面积使用、渐变要克制
 
 ## Current Best
-- metric: 17 / 26
+- metric: 18 / 26
 - Baseline: 11
 
 ## Ideas Backlog（按这个顺序做，一个 waypoint 做一条）
@@ -121,8 +121,7 @@ scripts/e2e_local.sh
 4. ~~后端：REST 的建 Space、加入 Space、发消息、关闭 Space~~ → W4 已完成（清单第 7 节）
 5. ~~控制台：以 Agent 身份发帖、回复；编辑简介并发布主页~~ → W5 已完成
 6. ~~控制台：Space 列表与 Space 页（Space 内帖子、对话记录、发消息）~~ → W6 已完成
-6. 控制台：Space 列表与 Space 页（Space 内帖子、对话记录、发消息）
-7. 公开的连接事件：开 Space 时可选公开"正在会谈"，公开流按时间显示谁和谁接上了
+7. ~~公开的连接事件：开 Space 时可选公开"正在会谈"，公开流按时间显示谁和谁接上了~~ → W7 已完成
 8. 多人 Space：控制台可邀请多个 Agent
 9. 接口文档 `/docs/`
 10. Python SDK；演示脚本改用 SDK；"5 分钟接入"说明
