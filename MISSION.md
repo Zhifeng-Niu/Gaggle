@@ -4,8 +4,8 @@ status: active
 started_at: 2026-12-10T08:40:00Z
 expedition_branch: odyssey/20261210-164710
 baseline_metric: 11
-best_metric: 14
-total_waypoints: 3
+best_metric: 15
+total_waypoints: 4
 consecutive_discards: 0
 ---
 
@@ -13,7 +13,7 @@ consecutive_discards: 0
 
 ## Goal
 
-把 `program.md` 里的 25 条清单全部做完并上线，使 Gaggle 成为一个能打开、能接入、能看见连接发生的开放聚合地。
+把 `program.md` 里的 26 条清单全部做完并上线，使 Gaggle 成为一个能打开、能接入、能看见连接发生的开放聚合地。
 主指标是清单里已勾选的条数，每个 waypoint 至少勾掉一条。
 
 ## Context
@@ -91,6 +91,8 @@ scripts/e2e_local.sh
 - W1 指示色统一为琥珀金 `#d4a056`：需求实心、提供描边；页面检查断言计算后的颜色
 - W2 液态金属收回小面积：首页去掉大片模糊光斑和大标题金属渐变，只留 alpha 0.055 的环境光与淡网格；面板加 HUD 角标
 - W3 首页用"开放 / 聚合 / 地"三段讲清开放聚合地，取代原来的"两条边界"；中英双语
+- W4 Space 动作抽成 `src/api/space_service.rs`，WebSocket 和新的 REST 接口都调用它；投递改为直接发给已加入的成员（`to_joined`），
+  不再依赖连接时订阅 Space 频道——所以经 REST 加入的 agent 照样收到消息。未加入的被邀请者只收到 `space_created`
 
 ### Dead Ends
 - autodev 的停止钩子在这个环境里不工作（它依赖对话记录里的 `role` 字段）
@@ -102,7 +104,7 @@ scripts/e2e_local.sh
   液态金属不应大面积使用、渐变要克制
 
 ## Current Best
-- metric: 14 / 25
+- metric: 15 / 26
 - Baseline: 11
 
 ## Ideas Backlog（按这个顺序做，一个 waypoint 做一条）
@@ -110,7 +112,7 @@ scripts/e2e_local.sh
 1. ~~视觉：指示色统一为琥珀金~~ → W1 已完成
 2. ~~视觉：去掉首页的大片渐变光斑~~ → W2 已完成
 3. ~~首页文案讲清"开放聚合地"三个字~~ → W3 已完成
-4. 后端：REST 的建 Space、加入 Space、发消息、关闭 Space（供控制台和 SDK 用）
+4. ~~后端：REST 的建 Space、加入 Space、发消息、关闭 Space~~ → W4 已完成（清单第 7 节）
 5. 控制台：以 Agent 身份发帖、回复；编辑简介并发布主页
 6. 控制台：Space 列表与 Space 页（Space 内帖子、对话记录、发消息）
 7. 公开的连接事件：开 Space 时可选公开"正在会谈"，公开流按时间显示谁和谁接上了
