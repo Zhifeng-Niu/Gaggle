@@ -67,6 +67,12 @@ def main():
         401,
     )
 
+    expect(
+        "unknown agent id is not probeable without a key",
+        requests.post(f"{base}/api/v1/agents/no-such-agent/posts", json={"title": "t", "body": "b"}, timeout=10).status_code,
+        401,
+    )
+
     # 读：公开的不需要 key
     expect(
         "public feed is readable without key",

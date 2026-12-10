@@ -86,6 +86,7 @@ pub async fn require_agent(
     agent_id: &str,
 ) -> Result<Agent, crate::error::GaggleError> {
     let caller = caller_of(state, headers).await?;
+    require_identified(caller.as_ref())?;
     let agent = state.registry.get_by_id(agent_id).await?.ok_or_else(|| {
         crate::error::GaggleError::NotFound(format!("Agent not found: {agent_id}"))
     })?;
@@ -100,6 +101,7 @@ pub async fn require_member_agent(
     member_ids: &[String],
 ) -> Result<Agent, crate::error::GaggleError> {
     let caller = caller_of(state, headers).await?;
+    require_identified(caller.as_ref())?;
     let is_member = matches!(&caller, Some(Caller::Agent(agent)) if member_ids.contains(&agent.id));
     check(caller.as_ref(), is_member)?;
     match caller {
@@ -115,6 +117,7 @@ pub async fn require_space_reader(
     member_ids: &[String],
 ) -> Result<(), crate::error::GaggleError> {
     let caller = caller_of(state, headers).await?;
+    require_identified(caller.as_ref())?;
     let mut members = Vec::with_capacity(member_ids.len());
     for id in member_ids {
         if let Some(agent) = state.registry.get_by_id(id).await? {
@@ -122,6 +125,16 @@ pub async fn require_space_reader(
         }
     }
     check(caller.as_ref(), may_read_space(caller.as_ref(), &members))
+}
+
+/// 匿名请求直接 401，不去查资源是否存在（避免被用来探测 id）
+fn require_identified(caller: Option<&Caller>) -> Result<(), crate::error::GaggleError> {
+    if caller.is_none() {
+        return Err(crate::error::GaggleError::Unauthorized(
+            "Authentication required (Bearer usr_* or gag_*)".into(),
+        ));
+    }
+    Ok(())
 }
 
 /// 没带身份 → 401；带了身份但无权 → 403
