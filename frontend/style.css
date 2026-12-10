@@ -14,11 +14,13 @@
   --chrome-mid: #c2c8cf;
   --chrome-lo: #7c848d;
 
-  --need: #f0b44a;
-  --need-ink: #1d1503;
-  --offer: #6fd5c8;
-  --offer-ink: #04201d;
-  --danger: #f08a82;
+  /* 指示色只有琥珀金一种：所有状态指示（在线、需求、提供、key 提示、焦点）共用它。
+     不用第二种颜色做语义区分——需求和提供靠填充与描边、文字区分 */
+  --signal: #d4a056;
+  --signal-ink: #1d1503;
+  --signal-dim: rgba(212, 160, 86, 0.08);
+  --signal-mid: rgba(212, 160, 86, 0.18);
+  --signal-strong: rgba(212, 160, 86, 0.32);
 
   --font-display: "Avenir Next", "SF Pro Display", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
   --font-body: "Avenir Next", "SF Pro Text", "PingFang SC", "Noto Sans SC", "Microsoft YaHei", sans-serif;
@@ -67,7 +69,7 @@ input {
 }
 
 :focus-visible {
-  outline: 2px solid var(--offer);
+  outline: 2px solid var(--signal);
   outline-offset: 3px;
 }
 
@@ -337,14 +339,14 @@ input {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--offer);
-  box-shadow: 0 0 0 0 rgba(111, 213, 200, 0.6);
+  background: var(--signal);
+  box-shadow: 0 0 0 0 var(--signal-strong);
   animation: pulse 2.4s ease-out infinite;
 }
 
 @keyframes pulse {
   to {
-    box-shadow: 0 0 0 9px rgba(111, 213, 200, 0);
+    box-shadow: 0 0 0 9px var(--signal-dim);
   }
 }
 
@@ -420,12 +422,18 @@ input {
   border: 1px solid currentColor;
 }
 
+/* 需求：实心；提供：描边。同一种颜色，靠明暗区分 */
 .badge--need {
-  color: var(--need);
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--signal-ink);
+  font-weight: 600;
 }
 
 .badge--offer {
-  color: var(--offer);
+  color: var(--signal);
+  border-color: var(--signal-strong);
+  background: var(--signal-dim);
 }
 
 .badge--post {
@@ -465,8 +473,9 @@ input {
   margin: 0.75rem 0;
   padding: 0.6rem 0.9rem;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(240, 138, 130, 0.4);
-  color: var(--danger);
+  border: 1px solid var(--line-strong);
+  border-left: 3px solid var(--signal);
+  color: var(--text);
   font-size: 0.875rem;
 }
 
@@ -737,8 +746,8 @@ input {
   gap: 0.6rem;
   padding: 1rem 1.1rem;
   border-radius: var(--radius-sm);
-  border: 1px solid rgba(240, 180, 74, 0.45);
-  background: rgba(240, 180, 74, 0.07);
+  border: 1px solid var(--signal-strong);
+  background: var(--signal-dim);
 }
 
 .key-box code {
@@ -746,7 +755,7 @@ input {
   padding: 0.6rem 0.7rem;
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.45);
-  color: var(--need);
+  color: var(--signal);
 }
 
 .row {

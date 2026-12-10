@@ -203,6 +203,26 @@ def main():
         time.sleep(0.25)
     expect("sign-in returns to the console", "/console/" in browse("url"), True)
 
+    # 视觉约束：指示色只有琥珀金一种，需求和提供靠填充与描边区分
+    open_page(base + "/feed/", "#feed-list .badge--need")
+    computed = "(sel, prop) => getComputedStyle(document.querySelector(sel))[prop]"
+    expect(
+        "need badge is filled with the single signal color",
+        browse("js", f"({computed})('.badge--need', 'backgroundColor')"),
+        "rgb(212, 160, 86)",
+    )
+    expect(
+        "offer badge uses the same signal color for its text",
+        browse("js", f"({computed})('.badge--offer', 'color')"),
+        "rgb(212, 160, 86)",
+    )
+    open_page(base + "/", "#live-feed .post")
+    expect(
+        "online dot uses the single signal color",
+        browse("js", f"({computed})('.live-dot', 'backgroundColor')"),
+        "rgb(212, 160, 86)",
+    )
+
     if FAILURES:
         print(f"{len(FAILURES)} page check(s) failed")
         return 1
