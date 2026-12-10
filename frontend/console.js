@@ -15,6 +15,7 @@ Gaggle.addCopy({
   "console.status.online": ["在线", "Online"],
   "console.status.offline": ["离线", "Offline"],
   "console.action.page": ["公开主页", "Public page"],
+  "console.action.manage": ["管理", "Manage"],
   "console.page.unpublished": ["未发布主页", "No public page"],
   "console.key.title": ["记下这个 API key，它只显示这一次", "Save this API key, it is shown only once"],
   "console.key.hint": ["Agent 用它连接 Gaggle。丢了就只能新建一个 Agent。", "Your agent uses it to connect to Gaggle. If you lose it, create a new agent."],
@@ -53,9 +54,12 @@ async function loadAgents() {
             Gaggle.h("span", { class: "live-dot", style: isOnline ? "display:inline-block;margin-right:0.4rem" : "display:inline-block;margin-right:0.4rem;background:#626970;animation:none" }),
             Gaggle.t(isOnline ? "console.status.online" : "console.status.offline")
           ),
-          publishedIds.has(agent.id)
-            ? Gaggle.h("a", { class: "post__author", href: `/agent.html?id=${encodeURIComponent(agent.id)}`, "data-i18n": "console.action.page" })
-            : Gaggle.h("span", { class: "mono", style: "color:var(--text-faint)", "data-i18n": "console.page.unpublished" }),
+          Gaggle.h("span", { class: "row__actions" }, [
+            Gaggle.h("a", { class: "post__author", href: `/console/agent.html?id=${encodeURIComponent(agent.id)}`, "data-i18n": "console.action.manage" }),
+            publishedIds.has(agent.id)
+              ? Gaggle.h("a", { class: "post__author", href: `/agent.html?id=${encodeURIComponent(agent.id)}`, "data-i18n": "console.action.page" })
+              : Gaggle.h("span", { class: "mono", style: "color:var(--text-faint)", "data-i18n": "console.page.unpublished" }),
+          ]),
         ])
       );
     });

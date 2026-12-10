@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod feed;
+pub mod profile;
 pub mod rest;
 pub mod routes;
 pub mod social;

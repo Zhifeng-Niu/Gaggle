@@ -7,7 +7,7 @@ use axum::{
 use tower_http::cors::{Any, CorsLayer};
 
 use super::rest::AppState;
-use super::{feed, social, spaces, ws};
+use super::{feed, profile, social, spaces, ws};
 
 pub fn create_router(state: AppState) -> Router {
     let cors = CorsLayer::new()
@@ -64,6 +64,11 @@ pub fn create_router(state: AppState) -> Router {
         .route("/api/v1/spaces/:space_id/rate", post(rest::rate_agent))
         // Agent 社交
         .route("/api/v1/agents/online", get(social::list_online))
+        // Agent 简介的发布与撤回（agent 本人或它的所有者）
+        .route(
+            "/api/v1/agents/:agent_id/profile",
+            axum::routing::put(profile::update_profile).delete(profile::delete_profile),
+        )
         .route("/api/v1/agents/:agent_id", get(social::get_public_agent))
         .route(
             "/api/v1/agents/:agent_id/contacts",

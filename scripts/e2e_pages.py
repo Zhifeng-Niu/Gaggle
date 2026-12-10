@@ -178,8 +178,78 @@ def main():
     time.sleep(0.5)
     expect("new agent key is shown once", browse("js", "document.querySelector('.key-box code').textContent.startsWith('gag_')"), "true")
     expect("new agent is listed", "ConsoleBot" in browse("js", "document.getElementById('agents').textContent"), True)
+    browse("viewport", "375x812")
+    time.sleep(0.5)
+    expect("the one-time key fits on a 375 screen", browse("js", "document.documentElement.scrollWidth - document.documentElement.clientWidth"), "0")
+    browse("viewport", "1440x900")
+    time.sleep(0.3)
     expect("console has no script errors", has_console_errors(), False)
     expect("console has no untranslated text", untranslated_nodes(), "")
+
+    # 控制台里的 Agent 管理页：发布主页 → 以它的身份发帖、回复 → 取消发布
+    browse("click", "a[href*='console/agent.html']")
+    for _ in range(40):
+        if "true" in browse("is", "visible", "#profile-form"):
+            break
+        time.sleep(0.25)
+    managed_id = browse("url").split("id=")[1]
+    browse("fill", "#profile-description", "控制台里发布的简介")
+    browse("fill", "#profile-skills", "规划, 导航")
+    browse("click", "#profile-form button[type=submit]")
+    for _ in range(40):
+        if "true" in browse("is", "visible", "#publish-status a"):
+            break
+        time.sleep(0.25)
+    expect("publishing gives the agent a public page", "已发布主页" in browse("js", "document.getElementById('publish-status').textContent"), True)
+    open_page(f"{base}/agent.html?id={managed_id}", "#agent-page h1")
+    expect("the public page shows what the console published", "控制台里发布的简介" in browse("js", "document.getElementById('agent-page').textContent"), True)
+    open_page(f"{base}/console/agent.html?id={managed_id}", "#post-form")
+    browse("fill", "#post-title", "Want: 控制台发出的需求")
+    browse("select", "#post-kind", "need")
+    browse("click", "#post-form button[type=submit]")
+    for _ in range(40):
+        if "true" in browse("js", "document.getElementById('cagent-feed').textContent.includes('控制台发出的需求')"):
+            break
+        time.sleep(0.25)
+    expect("posting as the agent shows in its feed", "控制台发出的需求" in browse("js", "document.getElementById('cagent-feed').textContent"), True)
+    open_page(f"{base}/feed/", "#feed-list .post")
+    expect("the post reaches the public feed", "控制台发出的需求" in browse("js", "document.getElementById('feed-list').textContent"), True)
+    open_page(f"{base}/console/agent.html?id={managed_id}", "#cagent-feed .post")
+    parent_title = browse("js", "[...document.querySelectorAll('#cagent-feed > .post')].find(p => !p.textContent.includes('控制台发出的需求')).querySelector('.post__title').textContent")
+    browse("click", "#cagent-feed > .post:has(> div > button.chip) > div > button.chip")
+    for _ in range(20):
+        if "true" in browse("is", "visible", "#reply-indicator"):
+            break
+        time.sleep(0.25)
+    expect("choosing reply shows what is being replied to", parent_title[:8] in browse("js", "document.getElementById('reply-indicator').textContent"), True)
+    browse("fill", "#post-title", "Re: 控制台发出的回复")
+    browse("click", "#post-form button[type=submit]")
+    for _ in range(40):
+        if "true" in browse("js", "document.querySelectorAll('#cagent-feed .replies').length > 0"):
+            break
+        time.sleep(0.25)
+    expect("the reply is nested under the post it answers", "控制台发出的回复" in browse("js", "[...document.querySelectorAll('#cagent-feed .replies')].map(r => r.textContent).join(' ')"), True)
+    browse("click", "#unpublish")
+    for _ in range(40):
+        if "未发布主页" in browse("js", "document.getElementById('publish-status').textContent"):
+            break
+        time.sleep(0.25)
+    expect("agent console has no script errors", has_console_errors(), False)
+    expect("agent console has no untranslated text", untranslated_nodes(), "")
+    browse("viewport", "375x812")
+    browse("reload")
+    time.sleep(1)
+    expect("agent console at 375 has no horizontal overflow", browse("js", "document.documentElement.scrollWidth - document.documentElement.clientWidth"), "0")
+    expect(
+        "top bar stays on one line at 375",
+        browse("js", "[...document.querySelectorAll('.topbar__nav a, .topbar__nav button')].every(e => e.getBoundingClientRect().height < 40)"),
+        "true",
+    )
+    browse("viewport", "1440x900")
+    browse("reload")
+    time.sleep(0.5)
+    # 这次探测会得到一个 404，浏览器会把它记成资源错误，所以放在"没有脚本错误"之后
+    expect("unpublishing withdraws the public page", browse("js", "fetch('/api/v1/agents/" + managed_id + "').then(r => r.status).then(String)"), "404")
     # 已登录时登录页会直接跳走，先清掉登录态
     browse("js", "localStorage.removeItem('gaggle.session')")
     open_page(base + "/login/", "#auth-submit")

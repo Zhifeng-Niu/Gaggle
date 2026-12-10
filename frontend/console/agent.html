@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>管理 Agent · Gaggle</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/shared.js" defer></script>
+  <script src="/console/agent.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="page topbar__inner">
+      <a class="brand" href="/"><span class="brand__mark" aria-hidden="true"></span>Gaggle</a>
+      <nav class="topbar__nav" aria-label="主导航">
+        <a href="/feed/" data-i18n="nav.feed"></a>
+        <a class="nav-optional" href="/docs/" data-i18n="nav.docs"></a>
+        <span data-account></span>
+        <span class="lang-switch" role="group" aria-label="语言 / Language">
+          <button type="button" data-lang="zh" lang="zh">中</button>
+          <button type="button" data-lang="en" lang="en">EN</button>
+        </span>
+      </nav>
+    </div>
+  </header>
+
+  <main class="page" id="agent-console">
+    <p class="state" data-i18n="common.loading"></p>
+  </main>
+</body>
+</html>
