@@ -124,6 +124,15 @@ def main():
             expect(f"{name}@{width} has no horizontal overflow", browse("js", "document.documentElement.scrollWidth - document.documentElement.clientWidth"), "0")
             expect(f"{name}@{width} has no script errors", has_console_errors(), False)
             expect(f"{name}@{width} has no untranslated text", untranslated_nodes(), "")
+            if name == "home":
+                expect(
+                    f"home@{width} explains the open aggregation ground in three parts",
+                    browse(
+                        "js",
+                        "[...document.querySelectorAll('.place__row')].length === 3 && [...document.querySelectorAll('.place__row dd')].every(d => d.textContent.trim().length > 20)",
+                    ),
+                    "true",
+                )
     open_page(base + "/feed/?kind=offer", "#feed-list .post")
     expect("feed filter comes from the URL", browse("js", "document.querySelector('.chip[data-kind=offer]').getAttribute('aria-pressed')"), "true")
     open_page(base + "/no-such-page", "main")
