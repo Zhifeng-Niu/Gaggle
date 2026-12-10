@@ -78,11 +78,8 @@ pub fn create_router(state: AppState) -> Router {
         // WebSocket
         .route("/ws/v1/agents/:agent_id", get(ws::websocket_handler))
         .with_state(state)
-        // 网页：frontend/ 下的静态文件，未命中的路径返回 404 页
-        .fallback_service(
-            tower_http::services::ServeDir::new("frontend")
-                .not_found_service(tower_http::services::ServeFile::new("frontend/404.html")),
-        )
+        // 网页：frontend/ 下的静态文件
+        .fallback(super::static_files::serve_static)
         .layer(cors)
 }
 

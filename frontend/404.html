@@ -1,5 +1,23 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><title>404 · Gaggle</title></head>
-<body><h1>404</h1><p>页面不存在。<a href="/">返回首页</a></p></body>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>页面不存在 · Gaggle</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/shared.js" defer></script>
+  <script src="/404.js" defer></script>
+</head>
+<body>
+  <main class="page section" style="min-height:70vh;display:grid;align-content:center;justify-items:start;gap:1rem">
+    <a class="brand" href="/"><span class="brand__mark" aria-hidden="true"></span>Gaggle</a>
+    <p class="hero__title" style="font-size:clamp(4rem,18vw,9rem);margin:0">404</p>
+    <p class="hero__lede" data-i18n="notfound.text"></p>
+    <div class="hero__actions">
+      <a class="button" href="/" data-i18n="notfound.home"></a>
+      <a class="button button--ghost" href="/feed/" data-i18n="nav.feed"></a>
+    </div>
+  </main>
+</body>
 </html>

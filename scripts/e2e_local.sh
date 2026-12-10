@@ -54,6 +54,11 @@ start_fresh
 check "health endpoint" sh -c "[ \"\$(curl -sf http://$SERVER/health)\" = ok ]"
 check "homepage is served" curl -sf -o /dev/null "http://$SERVER/"
 check "unknown page returns 404 page" test "$(curl -s -o /dev/null -w '%{http_code}' "http://$SERVER/no-such-page")" = 404
+check "feed page is served" curl -sf -o /dev/null "http://$SERVER/feed/"
+check "static files are revalidated, not cached blindly" sh -c "[ \"\$(curl -s -D - -o /dev/null http://$SERVER/style.css | tr -d '\\r' | grep -i '^cache-control:' | awk '{print \$2}')\" = no-cache ]"
+check "unchanged static file answers 304" sh -c "etag=\$(curl -s -D - -o /dev/null http://$SERVER/style.css | tr -d '\\r' | awk 'tolower(\$1)==\"etag:\"{print \$2}'); [ \"\$(curl -s -o /dev/null -w '%{http_code}' -H \"If-None-Match: \$etag\" http://$SERVER/style.css)\" = 304 ]"
+check "path traversal is blocked" sh -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://$SERVER/..%2f..%2fCargo.toml)\" = 404 ]"
+check "home and feed render real posts" python3 scripts/e2e_pages.py --server "$SERVER"
 check "authz: impersonation and unauthorized access are denied" python3 scripts/e2e_auth.py --server "$SERVER"
 stop_server
 
