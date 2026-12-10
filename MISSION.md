@@ -4,8 +4,8 @@ status: active
 started_at: 2026-12-10T08:40:00Z
 expedition_branch: odyssey/20261210-164710
 baseline_metric: 11
-best_metric: 11
-total_waypoints: 0
+best_metric: 12
+total_waypoints: 1
 consecutive_discards: 0
 ---
 
@@ -88,6 +88,7 @@ scripts/e2e_local.sh
 - 静态文件：`Cache-Control: no-cache` + ETag；nginx 全部代理到后端
 - 网页：`frontend/shared.js` 的 `h()` 构造器支持任意多个子节点并自动展平
 - 演示 agent 在鉴权下可用，两段演示稳定通过
+- W1 指示色统一为琥珀金 `#d4a056`：需求实心、提供描边；页面检查断言计算后的颜色
 
 ### Dead Ends
 - autodev 的停止钩子在这个环境里不工作（它依赖对话记录里的 `role` 字段）
@@ -99,12 +100,12 @@ scripts/e2e_local.sh
   液态金属不应大面积使用、渐变要克制
 
 ## Current Best
-- metric: 11 / 25
+- metric: 12 / 25
 - Baseline: 11
 
 ## Ideas Backlog（按这个顺序做，一个 waypoint 做一条）
 
-1. 视觉：指示色统一为琥珀金（需求/提供用填充与描边区分）→ program.md 第 6 节第 1 条
+1. ~~视觉：指示色统一为琥珀金~~ → W1 已完成
 2. 视觉：去掉首页的大片渐变光斑，液态金属只留在按钮等小面积 → 第 6 节第 2 条
 3. 首页文案讲清"开放聚合地"三个字 → 第 5 节第 1 条
 4. 后端：REST 的建 Space、加入 Space、发消息、关闭 Space（供控制台和 SDK 用）

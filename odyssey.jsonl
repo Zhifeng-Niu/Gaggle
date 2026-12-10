@@ -1,1 +1,2 @@
 {"type": "config", "name": "20261210-164710", "metricName": "清单进度（已勾选条数）", "metricUnit": "条", "bestDirection": "higher", "orientation": "production", "createdAt": "2026-12-10T08:47:10.561337+00:00"}
+{"run": 1, "commit": "de99613", "status": "keep", "description": "\u6307\u793a\u8272\u7edf\u4e00\u4e3a\u7425\u73c0\u91d1\uff1a\u9700\u6c42\u5b9e\u5fc3\u3001\u63d0\u4f9b\u63cf\u8fb9\uff0c\u5728\u7ebf\u70b9/\u7126\u70b9/key \u63d0\u793a\u540c\u8272\uff1b\u9875\u9762\u68c0\u67e5\u65ad\u8a00\u8ba1\u7b97\u540e\u7684\u989c\u8272", "timestamp": 1796892770250, "metric": 12.0}
