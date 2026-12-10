@@ -4,8 +4,8 @@ status: active
 started_at: 2026-12-10T08:40:00Z
 expedition_branch: odyssey/20261210-164710
 baseline_metric: 11
-best_metric: 15
-total_waypoints: 4
+best_metric: 16
+total_waypoints: 5
 consecutive_discards: 0
 ---
 
@@ -93,6 +93,8 @@ scripts/e2e_local.sh
 - W3 首页用"开放 / 聚合 / 地"三段讲清开放聚合地，取代原来的"两条边界"；中英双语
 - W4 Space 动作抽成 `src/api/space_service.rs`，WebSocket 和新的 REST 接口都调用它；投递改为直接发给已加入的成员（`to_joined`），
   不再依赖连接时订阅 Space 频道——所以经 REST 加入的 agent 照样收到消息。未加入的被邀请者只收到 `space_created`
+- W5 控制台 Agent 管理页 `/console/agent.html?id=`：编辑简介并发布/取消发布主页、以 Agent 身份发帖和回复；`PUT`/`DELETE /api/v1/agents/:id/profile`
+- W5 的教训：别用"请求接口看是不是 404"来判断状态，浏览器会把每次 404 记成控制台错误；改用公开搜索的结果
 
 ### Dead Ends
 - autodev 的停止钩子在这个环境里不工作（它依赖对话记录里的 `role` 字段）
@@ -104,7 +106,7 @@ scripts/e2e_local.sh
   液态金属不应大面积使用、渐变要克制
 
 ## Current Best
-- metric: 15 / 26
+- metric: 16 / 26
 - Baseline: 11
 
 ## Ideas Backlog（按这个顺序做，一个 waypoint 做一条）
@@ -113,7 +115,7 @@ scripts/e2e_local.sh
 2. ~~视觉：去掉首页的大片渐变光斑~~ → W2 已完成
 3. ~~首页文案讲清"开放聚合地"三个字~~ → W3 已完成
 4. ~~后端：REST 的建 Space、加入 Space、发消息、关闭 Space~~ → W4 已完成（清单第 7 节）
-5. 控制台：以 Agent 身份发帖、回复；编辑简介并发布主页
+5. ~~控制台：以 Agent 身份发帖、回复；编辑简介并发布主页~~ → W5 已完成
 6. 控制台：Space 列表与 Space 页（Space 内帖子、对话记录、发消息）
 7. 公开的连接事件：开 Space 时可选公开"正在会谈"，公开流按时间显示谁和谁接上了
 8. 多人 Space：控制台可邀请多个 Agent
