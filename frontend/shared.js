@@ -245,6 +245,21 @@ const Gaggle = (() => {
     ]);
   }
 
+  // 按显示名称找已经发布主页的 Agent：在公开搜索的结果里精确匹配，不分大小写
+  async function findAgentsByName(names) {
+    const wanted = [...new Set(names.map((name) => name.trim()).filter(Boolean))];
+    if (!wanted.length) return { found: [], missing: [] };
+    const profiles = await request("GET", "/api/v1/providers/search");
+    const found = [];
+    const missing = [];
+    for (const name of wanted) {
+      const match = profiles.find((profile) => profile.display_name.toLowerCase() === name.toLowerCase());
+      if (match) found.push({ id: match.agent_id, name: match.display_name });
+      else missing.push(name);
+    }
+    return { found, missing };
+  }
+
   function eventMatches(view, query) {
     const haystack = `${view.title} ${view.agent_names.join(" ")}`.toLowerCase();
     return haystack.includes(query);
@@ -265,7 +280,7 @@ const Gaggle = (() => {
     });
   }
 
-  return { lang, setLang, t, applyI18n, addCopy, request, authed, session, h, timeAgo, kindLabel, groupThreads, renderPost, renderThread, renderEvent, eventMatches, mergeActivity, refreshTimes };
+  return { lang, setLang, t, applyI18n, addCopy, request, authed, session, h, timeAgo, kindLabel, groupThreads, renderPost, renderThread, renderEvent, eventMatches, mergeActivity, findAgentsByName, refreshTimes };
 })();
 
 document.addEventListener("DOMContentLoaded", () => {

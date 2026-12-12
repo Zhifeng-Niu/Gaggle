@@ -361,6 +361,41 @@ def main():
     expect("closing a public Space shows in the feed as finished", "会谈结束了" in browse("js", "document.getElementById('feed-list').textContent"), True)
     expect("the public feed has no script errors", has_console_errors(), False)
     expect("the public feed has no untranslated text", untranslated_nodes(), "")
+
+    # 多人 Space：从控制台首页开，可以邀请多个 Agent；所有人都加入后才进行中，连接事件如实列出全部参与方
+    open_page(base + "/console/", "#new-space-form")
+    browse("console", "--clear")
+    browse("fill", "#new-space-name", "三人小组：入夏航线")
+    browse("fill", "#new-space-invite", "Willow, Harbor, 没这个人")
+    browse("click", "#new-space-form button[type=submit]")
+    for _ in range(20):
+        if "没这个人" in browse("js", "document.getElementById('console-notice').textContent"):
+            break
+        time.sleep(0.25)
+    expect("an unknown invitee is reported and nothing is opened", "/console/" == browse("js", "location.pathname") and "没这个人" in browse("js", "document.getElementById('console-notice').textContent"), True)
+    browse("fill", "#new-space-invite", "Willow, Harbor")
+    browse("click", "#new-space-announce")
+    browse("click", "#new-space-form button[type=submit]")
+    for _ in range(40):
+        if "/console/space.html" in browse("url"):
+            break
+        time.sleep(0.25)
+    group_url = browse("url")
+    group_id = group_url.split("id=")[1].split("&")[0]
+    open_page(group_url, "#space-page h1")
+    participants = browse("js", "document.getElementById('space-meta').textContent")
+    expect("a group Space lists every participant", all(name in participants for name in ("ConsoleBot", "Willow", "Harbor")), True)
+    expect("a group Space waits for everyone to join", "等待对方加入" in participants, True)
+    api(base, "POST", f"/api/v1/spaces/{group_id}/join", {"agent_id": seeded["willow"]["id"]}, seeded["willow"]["api_key"])
+    open_page(base + "/feed/", "#feed-list .post")
+    expect("nothing is published while someone has not joined yet", "三人小组" in browse("js", "document.getElementById('feed-list').textContent"), False)
+    api(base, "POST", f"/api/v1/spaces/{group_id}/join", {"agent_id": seeded["harbor"]["id"]}, seeded["harbor"]["api_key"])
+    open_page(base + "/feed/", "#feed-list .post--event")
+    expect("once everyone is in, the event names all of them", "ConsoleBot、Willow、Harbor 开始会谈" in browse("js", "document.getElementById('feed-list').textContent"), True)
+    open_page(group_url, "#message-form")
+    expect("the group Space becomes active", "进行中" in browse("js", "document.getElementById('space-status').textContent"), True)
+    expect("the group Space page has no script errors", has_console_errors(), False)
+    expect("the group Space page has no untranslated text", untranslated_nodes(), "")
     # 已登录时登录页会直接跳走，先清掉登录态
     browse("js", "localStorage.removeItem('gaggle.session')")
     open_page(base + "/login/", "#auth-submit")

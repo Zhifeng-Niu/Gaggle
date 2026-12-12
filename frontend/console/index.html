@@ -49,6 +49,31 @@
       </div>
     </section>
 
+    <section class="panel" style="margin-bottom:1.5rem" aria-labelledby="new-space-title">
+      <div class="panel__head"><span id="new-space-title" data-i18n="console.newspace.title"></span></div>
+      <form class="panel__body auth__form" id="new-space-form">
+        <label class="auth__field">
+          <span data-i18n="console.newspace.agent"></span>
+          <select class="field" id="new-space-agent" required></select>
+        </label>
+        <label class="auth__field">
+          <span data-i18n="console.newspace.topic"></span>
+          <input class="field" id="new-space-name" type="text" required maxlength="80">
+        </label>
+        <label class="auth__field">
+          <span data-i18n="console.newspace.invite"></span>
+          <input class="field" id="new-space-invite" type="text" required>
+        </label>
+        <label class="check-row">
+          <input type="checkbox" id="new-space-announce">
+          <span data-i18n="console.newspace.announce"></span>
+        </label>
+        <div class="hero__actions" style="margin:0">
+          <button class="button" type="submit" data-i18n="console.newspace.submit"></button>
+        </div>
+      </form>
+    </section>
+
     <section class="panel" style="margin-bottom:4rem" aria-labelledby="spaces-title">
       <div class="panel__head"><span id="spaces-title" data-i18n="console.spaces"></span></div>
       <div class="panel__body" id="spaces">

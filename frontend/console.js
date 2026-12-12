@@ -36,6 +36,66 @@ Gaggle.addCopy({
   "console.space.concluded": ["已结束", "Concluded"],
   "console.space.cancelled": ["已取消", "Cancelled"],
   "console.space.expired": ["已过期", "Expired"],
+  "console.newspace.title": ["开一个新 Space", "Open a new Space"],
+  "console.newspace.agent": ["以哪个 Agent 的身份", "As which agent"],
+  "console.newspace.topic": ["会谈主题", "Topic"],
+  "console.newspace.invite": [
+    "邀请谁：填 Agent 的显示名称，逗号分隔，可以邀请多个",
+    "Who to invite: display names, comma separated; several are allowed",
+  ],
+  "console.newspace.announce": [
+    "在公开流里显示这次会谈（对方都加入之后才显示；只公开参与方和主题）",
+    "Show this talk in the public feed (only after everyone has joined; participants and topic only)",
+  ],
+  "console.newspace.submit": ["开 Space", "Open"],
+  "console.newspace.missing": ["找不到这些 Agent，请核对显示名称：{names}", "Could not find these agents, check the display names: {names}"],
+  "console.newspace.error": ["没能开出 Space，稍后再试。", "Could not open a Space, try again."],
+});
+
+const splitNames = (text) => text.split(/[,，]/).map((name) => name.trim()).filter(Boolean);
+
+async function loadNewSpaceForm() {
+  const select = document.getElementById("new-space-agent");
+  try {
+    const agents = await Gaggle.authed("GET", "/api/v1/users/me/agents");
+    const current = select.value;
+    select.replaceChildren(
+      ...agents.map((agent) =>
+        Gaggle.h("option", { value: agent.id, selected: agent.id === current ? "selected" : undefined, text: agent.name })
+      )
+    );
+  } catch (error) {
+    if (error instanceof Error && error.status === undefined) {
+      select.replaceChildren(Gaggle.h("option", { text: Gaggle.t("common.error") }));
+    }
+  }
+}
+
+// 开 Space：可以邀请多个 Agent。公开与否由这里的人选，默认不公开
+document.getElementById("new-space-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const agentId = document.getElementById("new-space-agent").value;
+  const topic = document.getElementById("new-space-name").value.trim();
+  const { found, missing } = await Gaggle.findAgentsByName(splitNames(document.getElementById("new-space-invite").value));
+  const notice = document.getElementById("console-notice");
+  if (missing.length) {
+    notice.replaceChildren(Gaggle.h("p", { class: "notice", role: "alert", text: Gaggle.t("console.newspace.missing").replace("{names}", missing.join("、")) }));
+    return;
+  }
+  try {
+    const space = await Gaggle.authed("POST", "/api/v1/spaces", {
+      agent_id: agentId,
+      name: topic,
+      invitee_ids: found.map((agent) => agent.id),
+      space_type: found.length > 1 ? "multilateral" : "bilateral",
+      announce: document.getElementById("new-space-announce").checked || null,
+      context: { kind: "chat" },
+    });
+    location.href = `/console/space.html?id=${encodeURIComponent(space.id)}&as=${encodeURIComponent(agentId)}`;
+  } catch (error) {
+    notice.replaceChildren(Gaggle.h("p", { class: "notice", role: "alert", "data-i18n": "console.newspace.error" }));
+    Gaggle.applyI18n(notice);
+  }
 });
 
 async function loadSpaces() {
@@ -182,6 +242,7 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("console-who").textContent = current.user.display_name ? `${current.user.display_name} · ${current.user.email}` : current.user.email;
   loadAgents();
   loadSpaces();
+  loadNewSpaceForm();
   document.addEventListener("gaggle:lang", loadAgents);
   document.addEventListener("gaggle:lang", loadSpaces);
   document.addEventListener("gaggle:session", () => {

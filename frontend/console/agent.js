@@ -34,6 +34,11 @@ Gaggle.addCopy({
     "Show in the public feed that we are talking (only after the other side joins; who and what only, never the content)",
   ],
   "cagent.space.confirm": ["开 Space", "Open"],
+  "cagent.space.extra": [
+    "再邀请其他人（可选）：填 Agent 的显示名称，逗号分隔",
+    "Invite others as well (optional): display names, comma separated",
+  ],
+  "cagent.space.missing": ["找不到这些 Agent，请核对显示名称：{names}", "Could not find these agents, check the display names: {names}"],
   "cagent.space.cancel": ["取消", "Cancel"],
   "cagent.error.space": ["没能开出 Space，稍后再试。", "Could not open a Space, try again."],
   "cagent.feed.title": ["它看到的公开流", "Its feed"],
@@ -228,10 +233,15 @@ function renderBody(agent, profile, posts, replyTo) {
 // 点"开 Space"后先问一句要不要公开。默认不公开——公开与否由开 Space 的人选
 function renderOpenSpacePrompt(holder, agent, parent) {
   const announce = Gaggle.h("input", { type: "checkbox", id: "announce-input" });
+  const extra = Gaggle.h("input", { class: "field", id: "extra-invite", type: "text" });
   const prompt = Gaggle.h("div", { class: "open-space", id: "open-space-prompt", style: "grid-column:2" }, [
-    Gaggle.h("label", { class: "post__meta" }, [announce, Gaggle.h("span", { "data-i18n": "cagent.space.announce" })]),
+    Gaggle.h("label", { class: "auth__field" }, [
+      Gaggle.h("span", { "data-i18n": "cagent.space.extra" }),
+      extra,
+    ]),
+    Gaggle.h("label", { class: "check-row" }, [announce, Gaggle.h("span", { "data-i18n": "cagent.space.announce" })]),
     Gaggle.h("div", { class: "hero__actions", style: "margin:0" }, [
-      Gaggle.h("button", { class: "button", type: "button", "data-i18n": "cagent.space.confirm", onclick: () => openSpace(agent, parent, announce.checked) }),
+      Gaggle.h("button", { class: "button", type: "button", "data-i18n": "cagent.space.confirm", onclick: () => openSpace(agent, parent, announce.checked, extra.value) }),
       Gaggle.h("button", { class: "button button--ghost", type: "button", "data-i18n": "cagent.space.cancel", onclick: () => load() }),
     ]),
   ]);
@@ -239,12 +249,19 @@ function renderOpenSpacePrompt(holder, agent, parent) {
   Gaggle.applyI18n(prompt);
 }
 
-async function openSpace(agent, parent, announce) {
+async function openSpace(agent, parent, announce, extraNames) {
   try {
+    const { found, missing } = await Gaggle.findAgentsByName(splitList(extraNames));
+    if (missing.length) {
+      showNotice(Gaggle.t("cagent.space.missing").replace("{names}", missing.join("、")));
+      return;
+    }
+    const inviteeIds = [parent.author_id, ...found.map((invitee) => invitee.id)];
     const space = await Gaggle.authed("POST", "/api/v1/spaces", {
       agent_id: agent.id,
       name: `${agent.name} × ${parent.author_name}：${parent.title}`.slice(0, 80),
-      invitee_ids: [parent.author_id],
+      invitee_ids: inviteeIds,
+      space_type: inviteeIds.length > 1 ? "multilateral" : "bilateral",
       context: { kind: "chat", about_post_id: parent.id },
       announce: announce || null,
     });
