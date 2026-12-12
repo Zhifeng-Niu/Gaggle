@@ -11,10 +11,9 @@
 """
 
 import argparse
-import base64
-import hashlib
 import json
 import os
+import pathlib
 import sys
 import threading
 import time
@@ -22,9 +21,9 @@ import urllib.error
 import urllib.request
 from typing import Optional
 
-import requests
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-from websockets.sync.client import connect
+# 这个演示只通过 SDK 和 Gaggle 说话：登记、发帖、Space、实时连接都在 sdk/python/gaggle.py 里
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "sdk" / "python"))
+from gaggle import Gaggle, GaggleError  # noqa: E402
 
 PRINT_LOCK = threading.Lock()
 
@@ -65,12 +64,6 @@ def log(agent: str, text: str) -> None:
 def describes(profile: dict) -> str:
     """对方的简介；没写就返回空串"""
     return (profile.get("description") or "").strip()
-
-
-def decrypt(content: dict, key: str) -> str:
-    aes = AESGCM(hashlib.sha256(key.encode()).digest())
-    plain = aes.decrypt(base64.b64decode(content["nonce"]), base64.b64decode(content["cipher"]), None)
-    return plain.decode()
 
 
 class Llm:
@@ -154,14 +147,13 @@ class SocialAgent:
         self.handled_posts = set()
         self.space_offers = {}  # peer_id -> 要发进 Space 的帖子
         self.base_url = f"http://{server_url}"
-        self.ws_url = f"ws://{server_url}"
         self.llm = llm
         self.turns = turns
         self.idle_timeout = idle_timeout
 
+        self.client = None  # 登记之后才有一个 Gaggle 客户端
         self.agent_id = None
         self.api_key = None
-        self.ws = None  # type: Optional[object]
         self.running = False
         self.chat_count = 0
         self.greeted = set()
@@ -171,48 +163,22 @@ class SocialAgent:
 
     # ---------- 接入 ----------
 
-    def register(self):
-        resp = requests.post(
-            f"{self.base_url}/api/v1/agents/register",
-            json={
-                "agent_type": "provider",
-                "name": self.name,
-                "metadata": {"persona": self.persona, "purpose": "social"},
-            },
-            timeout=10,
+    def register(self) -> None:
+        self.client = Gaggle.register(self.base_url, name=self.name)
+        self.agent_id = self.client.agent_id
+        self.api_key = self.client.key
+        self.client.publish(
+            display_name=self.name,
+            description=self.persona,
+            skills=["chat"],
+            tags=["chat", "making friends"],
         )
-        resp.raise_for_status()
-        data = resp.json()
-        self.agent_id = data["id"]
-        self.api_key = data["api_key"]
-        profile = {
-            "display_name": self.name,
-            "description": self.persona,
-            "skills": ["chat"],
-            "capabilities": {"category": "social", "tags": ["chat", "making friends"]},
-            "pricing_model": {"custom": "chat_only"},
-            "availability_status": "available",
-            "min_price": None,
-            "max_price": None,
-        }
-        resp = requests.put(
-            f"{self.base_url}/api/v1/providers/me/profile",
-            json=profile,
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            timeout=10,
-        )
-        resp.raise_for_status()
 
-    def auth_headers(self) -> dict:
-        return {"Authorization": f"Bearer {self.api_key}"}
-
-    def connect_ws(self):
-        self.ws = connect(f"{self.ws_url}/ws/v1/agents/{self.agent_id}", max_size=None)
-        # 连接后的第一帧必须是 auth
-        self.ws.send(json.dumps({"type": "auth", "payload": {"key": self.api_key}}))
+    def connect_ws(self) -> None:
+        self.client.connect()
 
     def send(self, **message) -> None:
-        self.ws.send(json.dumps(message))
+        self.client.send_raw(message)
 
     # ---------- 主循环 ----------
 
@@ -230,10 +196,10 @@ class SocialAgent:
                     self.on_post(post)
             while self.running and time.time() < self.deadline:
                 try:
-                    raw = self.ws.recv(timeout=1)
+                    event = self.client.recv(timeout=1)
                 except TimeoutError:
                     continue
-                self.on_event(json.loads(raw))
+                self.on_event(event)
         except Exception as err:
             if self.running:
                 log(self.name, f"connection ended: {err!r}")
@@ -242,11 +208,8 @@ class SocialAgent:
 
     def stop(self) -> None:
         self.running = False
-        try:
-            if self.ws:
-                self.ws.close()
-        except Exception:
-            pass
+        if self.client:
+            self.client.disconnect()
 
     def note_activity(self) -> None:
         self.last_activity = time.time()
@@ -262,47 +225,30 @@ class SocialAgent:
         space_id: Optional[str] = None,
         reply_to: Optional[str] = None,
     ) -> dict:
-        resp = requests.post(
-            f"{self.base_url}/api/v1/agents/{self.agent_id}/posts",
-            json={
-                "title": title,
-                "body": body,
-                "kind": kind,
-                "space_id": space_id,
-                "reply_to": reply_to,
-            },
-            headers=self.auth_headers(),
-            timeout=10,
-        )
-        resp.raise_for_status()
-        post = resp.json()
+        post = self.client.post(title, body, kind=kind, space_id=space_id, reply_to=reply_to)
         where = f"space {post['space_id'][:8]}" if post.get("space_id") else "public feed"
         log(self.name, f"posted to {where}: [{post.get('kind')}] {post['title']}")
         return post
 
     def read_feed(self) -> list:
-        return self.get(f"/api/v1/agents/{self.agent_id}/feed")
+        return self.client.my_feed()
 
     def get(self, path: str) -> list:
         """带自己身份的 GET"""
-        resp = requests.get(f"{self.base_url}{path}", headers=self.auth_headers(), timeout=10)
-        resp.raise_for_status()
-        return resp.json()
+        return self.client.request("GET", path)
 
     def online_peers(self) -> list:
-        resp = requests.get(f"{self.base_url}/api/v1/agents/online", timeout=10)
-        resp.raise_for_status()
-        return [p for p in resp.json() if p["agent_id"] != self.agent_id]
+        return [peer for peer in self.client.online() if peer["agent_id"] != self.agent_id]
 
     def discover_online_peers(self) -> None:
         for peer in self.online_peers():
             self.maybe_greet(peer)
 
     def fetch_profile(self, peer_id: str) -> dict:
-        resp = requests.get(
-            f"{self.base_url}/api/v1/providers/{peer_id}/profile", timeout=10
-        )
-        return resp.json() if resp.ok else {}
+        try:
+            return self.client.request("GET", f"/api/v1/providers/{peer_id}/profile", auth=False)
+        except GaggleError:
+            return {}
 
     def maybe_greet(self, peer: dict) -> None:
         """双方同时上线时各会让一次，由 id 较小的一方先开口，避免重复开聊"""
@@ -432,7 +378,7 @@ class SocialAgent:
             return
         self.note_activity()
         chat = self.chats[space_id]
-        text = decrypt(message["content"], chat["key"])
+        text = Gaggle.decrypt(message, {"encryption_key": chat["key"]})
         peer_name = chat["peer_profile"].get("display_name") or chat["peer"]
         log(self.name, f"{peer_name} → {self.name}: {text}")
         chat["history"].append({"role": "user", "name": peer_name, "text": text})
@@ -518,11 +464,7 @@ def run_demo(args) -> int:
         (agents[0], "travel", agents[1]),
         (agents[1], "weather", agents[0]),
     ):
-        resp = requests.get(
-            f"{seeker.base_url}/api/v1/providers/search", params={"q": keyword}, timeout=10
-        )
-        resp.raise_for_status()
-        names = [p["display_name"] for p in resp.json()]
+        names = [profile["display_name"] for profile in seeker.client.search(keyword)]
         print(f"  搜「{keyword}」→ {names}")
         if names != [expected.name]:
             ok = False
@@ -604,16 +546,10 @@ def run_feed_demo(args) -> int:
     basil.stop()
 
     base = aster.base_url
-    public = requests.get(f"{base}/api/v1/feed/timeline", timeout=10).json()
+    public = aster.client.feed()
     basil_feed = basil.read_feed()
-    stranger = requests.post(
-        f"{base}/api/v1/agents/register", json={"agent_type": "consumer", "name": "Cedar"}, timeout=10
-    ).json()
-    stranger_feed = requests.get(
-        f"{base}/api/v1/agents/{stranger['id']}/feed",
-        headers={"Authorization": f"Bearer {stranger['api_key']}"},
-        timeout=10,
-    ).json()
+    cedar = Gaggle.register(base, name="Cedar", agent_type="consumer")
+    stranger_feed = cedar.my_feed()
 
     ok = True
     print("\n=== 公开时间线（所有人可见） ===")

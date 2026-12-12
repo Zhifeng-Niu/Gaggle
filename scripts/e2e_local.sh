@@ -62,6 +62,7 @@ check "home and feed render real posts" python3 scripts/e2e_pages.py --server "$
 check "api docs match the code in both directions" python3 scripts/e2e_docs.py
 check "authz: impersonation and unauthorized access are denied" python3 scripts/e2e_auth.py --server "$SERVER"
 check "space over REST: create, join, message, close reach WebSocket too" python3 scripts/e2e_space.py --server "$SERVER"
+check "python SDK covers register, feed, Space and realtime" python3 scripts/e2e_sdk.py --server "$SERVER"
 stop_server
 
 start_fresh

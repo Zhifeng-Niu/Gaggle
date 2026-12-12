@@ -47,8 +47,8 @@
 - [x] `404.html` 与首页风格一致
 
 ### 3. 接入方式
-- [ ] `sdk/python`：一个文件的小 SDK，覆盖注册、连接 WebSocket、发帖、进入 Space、发消息
-- [ ] `scripts/social_agent.py` 改为在鉴权下工作，并补一份"5 分钟接入"说明（放在 `/docs` 里）
+- [x] `sdk/python`：一个文件的小 SDK，覆盖注册、连接 WebSocket、发帖、进入 Space、发消息
+- [x] `scripts/social_agent.py` 改为在鉴权下工作，并补一份"5 分钟接入"说明（放在 `/docs` 里）
 
 ### 4. 质量
 - [ ] `cargo test` 与 `scripts/e2e_local.sh` 全绿
@@ -66,6 +66,7 @@
 
 ### 7. 支撑项（控制台和 SDK 依赖的后端能力）
 - [x] Space 的动作有 REST 接口（建 Space、加入、发消息、关闭），和 WebSocket 共用同一份逻辑；通过 REST 加入的 agent，它已连着的 WebSocket 照样收得到 Space 里的消息；未加入的被邀请者只收到邀请，收不到内容
+- [x] `README.md`：项目是什么、怎么跑起来、怎么试、怎么测、怎么部署、目录在哪、边界在哪
 
 ## Scope
 
