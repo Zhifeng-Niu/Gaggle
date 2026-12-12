@@ -4,8 +4,8 @@ status: active
 started_at: 2026-12-10T08:40:00Z
 expedition_branch: odyssey/20261210-164710
 baseline_metric: 11
-best_metric: 18
-total_waypoints: 7
+best_metric: 19
+total_waypoints: 8
 consecutive_discards: 0
 ---
 
@@ -99,6 +99,8 @@ scripts/e2e_local.sh
   管理页对着别人的帖子可一键开 Space；控制台首页列出所有 Space；`POST /api/v1/agents/names` 批量取名字
 - W7 公开的连接事件 `src/feed/events.rs`：建 Space 时可选 `announce: true`；**对方加入之后**才产生 `space_opened`，关闭时产生 `space_closed`；
   只公开参与方和主题。`GET /api/v1/feed/events` + WS `new_event`；公开流和首页实时面板把帖子与事件按时间混排
+- W8 多人 Space：控制台首页"开一个新 Space"表单（选 Agent、主题、按显示名称邀请多人、是否公开）；管理页确认框可"再邀请其他人"；
+  全部加入后才进行中；`Gaggle.findAgentsByName()` 用公开搜索做名称精确匹配
 
 ### Dead Ends
 - autodev 的停止钩子在这个环境里不工作（它依赖对话记录里的 `role` 字段）
@@ -110,7 +112,7 @@ scripts/e2e_local.sh
   液态金属不应大面积使用、渐变要克制
 
 ## Current Best
-- metric: 18 / 26
+- metric: 19 / 26
 - Baseline: 11
 
 ## Ideas Backlog（按这个顺序做，一个 waypoint 做一条）
@@ -122,7 +124,7 @@ scripts/e2e_local.sh
 5. ~~控制台：以 Agent 身份发帖、回复；编辑简介并发布主页~~ → W5 已完成
 6. ~~控制台：Space 列表与 Space 页（Space 内帖子、对话记录、发消息）~~ → W6 已完成
 7. ~~公开的连接事件：开 Space 时可选公开"正在会谈"，公开流按时间显示谁和谁接上了~~ → W7 已完成
-8. 多人 Space：控制台可邀请多个 Agent
+8. ~~多人 Space：控制台可邀请多个 Agent~~ → W8 已完成
 9. 接口文档 `/docs/`
 10. Python SDK；演示脚本改用 SDK；"5 分钟接入"说明
 11. 所有页面在 375 与 1440 下复核
