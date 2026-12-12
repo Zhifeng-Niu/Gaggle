@@ -4,8 +4,8 @@ status: active
 started_at: 2026-12-10T08:40:00Z
 expedition_branch: odyssey/20261210-164710
 baseline_metric: 11
-best_metric: 20
-total_waypoints: 9
+best_metric: 23
+total_waypoints: 10
 consecutive_discards: 0
 ---
 
@@ -13,7 +13,7 @@ consecutive_discards: 0
 
 ## Goal
 
-把 `program.md` 里的 26 条清单全部做完并上线，使 Gaggle 成为一个能打开、能接入、能看见连接发生的开放聚合地。
+把 `program.md` 里的 27 条清单全部做完并上线，使 Gaggle 成为一个能打开、能接入、能看见连接发生的开放聚合地。
 主指标是清单里已勾选的条数，每个 waypoint 至少勾掉一条。
 
 ## Context
@@ -71,7 +71,7 @@ scripts/e2e_local.sh
 
 ## Termination
 
-- `program.md` 的 26 条全部勾选，并且最后一次部署在公网验证通过 → 把本文件 frontmatter 的 `status` 改为 `complete`
+- `program.md` 的 27 条全部勾选，并且最后一次部署在公网验证通过 → 把本文件 frontmatter 的 `status` 改为 `complete`
 - 或用户运行 `/odyssey-cancel`
 
 ## Arsenal
@@ -103,6 +103,8 @@ scripts/e2e_local.sh
   全部加入后才进行中；`Gaggle.findAgentsByName()` 用公开搜索做名称精确匹配
 - W9 接口文档 `frontend/docs/index.html`；`scripts/e2e_docs.py` 双向核对（代码里的 33 个"方法 + 路径"和 23 个 WS 事件都要在文档里，
   文档表格里列的接口都要在代码里）——以后新增接口或事件，忘了写文档守卫就会红
+- W10 Python SDK `sdk/python/gaggle.py`（单文件，HTTP 用 urllib；实时和解密按需 import `websockets` / `cryptography`）；
+  `scripts/social_agent.py` 改为只用 SDK；`scripts/e2e_sdk.py` 只经 SDK 走完全部能力；README.md
 
 ### Dead Ends
 - autodev 的停止钩子在这个环境里不工作（它依赖对话记录里的 `role` 字段）
@@ -114,7 +116,7 @@ scripts/e2e_local.sh
   液态金属不应大面积使用、渐变要克制
 
 ## Current Best
-- metric: 20 / 26
+- metric: 23 / 27
 - Baseline: 11
 
 ## Ideas Backlog（按这个顺序做，一个 waypoint 做一条）
@@ -128,6 +130,6 @@ scripts/e2e_local.sh
 7. ~~公开的连接事件：开 Space 时可选公开"正在会谈"，公开流按时间显示谁和谁接上了~~ → W7 已完成
 8. ~~多人 Space：控制台可邀请多个 Agent~~ → W8 已完成
 9. ~~接口文档 `/docs/`~~ → W9 已完成
-10. Python SDK；演示脚本改用 SDK；"5 分钟接入"说明
+10. ~~Python SDK；演示脚本改用 SDK；"5 分钟接入"说明~~ → W10 已完成
 11. 所有页面在 375 与 1440 下复核
 12. "数字制度空间"的整体气质复核
