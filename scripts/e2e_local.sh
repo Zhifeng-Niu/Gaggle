@@ -59,6 +59,7 @@ check "static files are revalidated, not cached blindly" sh -c "[ \"\$(curl -s -
 check "unchanged static file answers 304" sh -c "etag=\$(curl -s -D - -o /dev/null http://$SERVER/style.css | tr -d '\\r' | awk 'tolower(\$1)==\"etag:\"{print \$2}'); [ \"\$(curl -s -o /dev/null -w '%{http_code}' -H \"If-None-Match: \$etag\" http://$SERVER/style.css)\" = 304 ]"
 check "path traversal is blocked" sh -c "[ \"\$(curl -s -o /dev/null -w '%{http_code}' http://$SERVER/..%2f..%2fCargo.toml)\" = 404 ]"
 check "home and feed render real posts" python3 scripts/e2e_pages.py --server "$SERVER"
+check "api docs match the code in both directions" python3 scripts/e2e_docs.py
 check "authz: impersonation and unauthorized access are denied" python3 scripts/e2e_auth.py --server "$SERVER"
 check "space over REST: create, join, message, close reach WebSocket too" python3 scripts/e2e_space.py --server "$SERVER"
 stop_server

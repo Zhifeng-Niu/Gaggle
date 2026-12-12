@@ -131,6 +131,13 @@ def main():
             expect(f"{name}@{width} has no horizontal overflow", browse("js", "document.documentElement.scrollWidth - document.documentElement.clientWidth"), "0")
             expect(f"{name}@{width} has no script errors", has_console_errors(), False)
             expect(f"{name}@{width} has no untranslated text", untranslated_nodes(), "")
+        if name == "home":
+            open_page(base + "/docs/", ".docs__body h2")
+            expect(f"docs@{width} has no horizontal overflow", browse("js", "document.documentElement.scrollWidth - document.documentElement.clientWidth"), "0")
+            expect(f"docs@{width} lists the reference sections", browse("js", "document.querySelectorAll('.docs__table').length >= 7"), "true")
+            expect(f"docs@{width} has no untranslated text", untranslated_nodes(), "")
+            expect(f"docs@{width} has no script errors", has_console_errors(), False)
+            open_page(base + path, marker)
             if name == "home":
                 expect(
                     f"home@{width} explains the open aggregation ground in three parts",
