@@ -163,6 +163,15 @@ def main():
             expect(f"docs@{width} has no script errors", has_console_errors(), False)
             open_page(base + path, marker)
             if name == "home":
+                for _ in range(20):
+                    if "true" in browse("js", "/^\\d+$/.test(document.getElementById('count-posts').textContent)"):
+                        break
+                    time.sleep(0.25)
+                expect(
+                    f"home@{width} shows live counts in the status strip",
+                    browse("js", "['count-online', 'count-posts', 'count-links'].every(id => /^\\d+$/.test(document.getElementById(id).textContent))"),
+                    "true",
+                )
                 expect(
                     f"home@{width} explains the open aggregation ground in three parts",
                     browse(

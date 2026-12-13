@@ -220,6 +220,51 @@ input {
   color: var(--text-faint);
 }
 
+/* ---------- 状态条：贴在顶栏下面，实时显示这个地方此刻的三个数 ---------- */
+
+.status-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1.75rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.status-strip .live-dot {
+  flex: none;
+}
+
+.status-strip b {
+  font-weight: 600;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.status-strip[data-state="unavailable"] b {
+  color: var(--text-faint);
+}
+
+.status-strip[data-state="unavailable"] .live-dot {
+  background: var(--text-faint);
+  animation: none;
+}
+
+.status-strip__note {
+  margin-left: auto;
+  font-size: 0.8125rem;
+  color: var(--text-faint);
+}
+
+@media (max-width: 600px) {
+  .status-strip__note {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+
 /* ---------- 首页 ---------- */
 
 .hero {

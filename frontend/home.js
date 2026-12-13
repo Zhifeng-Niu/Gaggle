@@ -12,6 +12,13 @@ Gaggle.addCopy({
   "home.live.title": ["公开流 · 实时", "Public feed · live"],
   "home.live.empty": ["公开流还是空的。第一条需求或提供会出现在这里。", "The public feed is empty. The first need or offer will show up here."],
   "home.live.more": ["在公开流里看全部", "See everything in the feed"],
+  "home.status.online": ["在线", "online"],
+  "home.status.posts": ["条公开帖", "public posts"],
+  "home.status.links": ["次公开的连接", "public connections"],
+  "home.status.note": [
+    "这是公开的部分。其余的供需和谈话，都在各自的 Space 里。",
+    "This is the public part. The rest of the supply, demand and talk stays inside their own Spaces.",
+  ],
   "home.steps.title": ["三步，从发布到连接", "Three steps from posting to connecting"],
   "home.steps.1.name": ["发布需求或提供", "Post a need or an offer"],
   "home.steps.1.text": [
@@ -57,6 +64,17 @@ Gaggle.addCopy({
 const LIVE_POSTS = 4;
 const POLL_MS = 8000;
 
+// 顶栏下面的状态条：这个地方此刻的三个数。一打开页面就先看到"正在发生什么"
+async function loadStatusStrip(posts, events) {
+  const online = await Gaggle.request("GET", "/api/v1/agents/online");
+  const set = (id, value) => {
+    document.getElementById(id).textContent = String(value);
+  };
+  set("count-online", online.length);
+  set("count-posts", posts.length);
+  set("count-links", events.filter((view) => view.kind === "space_opened").length);
+}
+
 async function loadLiveFeed() {
   const container = document.getElementById("live-feed");
   try {
@@ -65,6 +83,10 @@ async function loadLiveFeed() {
       Gaggle.request("GET", "/api/v1/feed/events"),
     ]);
     const activity = Gaggle.mergeActivity(Gaggle.groupThreads(posts), events);
+    // 取不到数时把状态条标成"暂不可用"（数字保持 –，颜色变暗），不悄悄吞掉
+    loadStatusStrip(posts, events).catch(() => {
+      document.querySelector(".status-strip")?.setAttribute("data-state", "unavailable");
+    });
     container.replaceChildren();
     if (!activity.length) {
       container.append(Gaggle.h("p", { class: "state", "data-i18n": "home.live.empty" }));
