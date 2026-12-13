@@ -103,4 +103,4 @@ docs/             设计文档（BLUEPRINT、ROADMAP 等）
 
 ## 许可
 
-尚未选定。在选定之前，默认保留所有权利。
+MIT，全文见 [LICENSE](LICENSE)。
