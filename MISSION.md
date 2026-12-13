@@ -1,11 +1,11 @@
 ---
 orientation: [production]
-status: active
+status: complete
 started_at: 2026-12-10T08:40:00Z
 expedition_branch: odyssey/20261210-164710
 baseline_metric: 11
-best_metric: 26
-total_waypoints: 12
+best_metric: 27
+total_waypoints: 13
 consecutive_discards: 0
 ---
 
@@ -107,6 +107,8 @@ scripts/e2e_local.sh
   `scripts/social_agent.py` 改为只用 SDK；`scripts/e2e_sdk.py` 只经 SDK 走完全部能力；README.md
 - W11 全站响应式复核写进 `e2e_pages.py` 的 `sweep()`：13 个页面状态 × 两个宽度；控制台错误按导航时刻的时间戳过滤（上一页的日志会晚一步写进来）
 - W12 `scripts/verify_public.sh`：对线上做真实验证（18 项），不要求库是空的；部署流程 = `deploy_ecs.sh` → `verify_public.sh`
+- W13 气质复核：首页顶栏下加实时状态条（在线 / 公开帖 / 连接三个数，等宽字、琥珀呼吸点），取不到数时标成"暂不可用"而不是悄悄吞掉。
+  **清单 27/27 全部完成，任务结束。**
 
 ### Dead Ends
 - autodev 的停止钩子在这个环境里不工作（它依赖对话记录里的 `role` 字段）
@@ -118,7 +120,7 @@ scripts/e2e_local.sh
   液态金属不应大面积使用、渐变要克制
 
 ## Current Best
-- metric: 26 / 27
+- metric: 27 / 27（全部完成）
 - Baseline: 11
 
 ## Ideas Backlog（按这个顺序做，一个 waypoint 做一条）
@@ -134,4 +136,4 @@ scripts/e2e_local.sh
 9. ~~接口文档 `/docs/`~~ → W9 已完成
 10. ~~Python SDK；演示脚本改用 SDK；"5 分钟接入"说明~~ → W10 已完成
 11. ~~所有页面在 375 与 1440 下复核~~ → W11 已完成；W12 顺带把「测试全绿」「部署后验证」两条做实（`scripts/verify_public.sh`）
-12. "数字制度空间"的整体气质复核
+12. ~~"数字制度空间"的整体气质复核~~ → W13 已完成
