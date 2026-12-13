@@ -68,6 +68,14 @@ scripts/deploy_ecs.sh
 
 交叉编译 Linux 版本、上传、切换、健康检查；新版本不健康时自动换回上一个版本。目标机器通过 ssh 别名 `ecs-fleet` 访问，可以用 `ECS_HOST` 和 `ECS_PUBLIC_URL` 覆盖。
 
+部署之后再跑一遍线上的真实验证：
+
+```bash
+scripts/verify_public.sh
+```
+
+它检查每个页面能打开、未登录不能写，并把鉴权、Space、SDK 三套端到端检查对着线上服务跑一遍。
+
 ## 目录
 
 ```

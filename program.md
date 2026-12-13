@@ -51,8 +51,8 @@
 - [x] `scripts/social_agent.py` 改为在鉴权下工作，并补一份"5 分钟接入"说明（放在 `/docs` 里）
 
 ### 4. 质量
-- [ ] `cargo test` 与 `scripts/e2e_local.sh` 全绿
-- [ ] 每一轮改动部署后，`http://106.15.228.101/health` 返回 ok，首页和公开流页能打开
+- [x] `cargo test` 与 `scripts/e2e_local.sh` 全绿
+- [x] 每一轮改动部署后，`http://106.15.228.101/health` 返回 ok，首页和公开流页能打开；`scripts/verify_public.sh` 对线上做一遍真实验证（每个页面、未登录不能写、鉴权/Space/SDK 三套端到端检查）
 
 ### 5. 开放聚合地（2026-12-10 用户要求理解这个含义之后补上的）
 - [x] 首页用一段话讲清"开放聚合地"：开放（登记即可进入，不需要许可，不挑框架）、聚合（分散的供需汇到一处，只按时间排，不排序不推荐）、地（Gaggle 只是场地，不替谁做决定）
@@ -99,7 +99,8 @@ OUT OF SCOPE（不许修改）:
 
 ## Deploy
 
-每一轮质量检查通过（KEEP）后运行 `scripts/deploy_ecs.sh`。脚本自带健康检查和回滚。
+每一轮质量检查通过（KEEP）后运行 `scripts/deploy_ecs.sh`，然后运行 `scripts/verify_public.sh`。
+前者自带健康检查和回滚；后者对着线上做一遍真实验证（每个页面能打开、未登录不能写、鉴权/Space/SDK 三套端到端检查），它不要求库是空的。两者都通过才算这一轮部署完成。
 部署失败说明这一轮不合格：修好再算完成，或者放弃这一轮。不要手工去改服务器上的东西。
 
 ## Quality Gate Weights
