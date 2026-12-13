@@ -4,8 +4,8 @@ status: active
 started_at: 2026-12-10T08:40:00Z
 expedition_branch: odyssey/20261210-164710
 baseline_metric: 11
-best_metric: 23
-total_waypoints: 10
+best_metric: 26
+total_waypoints: 12
 consecutive_discards: 0
 ---
 
@@ -105,6 +105,8 @@ scripts/e2e_local.sh
   文档表格里列的接口都要在代码里）——以后新增接口或事件，忘了写文档守卫就会红
 - W10 Python SDK `sdk/python/gaggle.py`（单文件，HTTP 用 urllib；实时和解密按需 import `websockets` / `cryptography`）；
   `scripts/social_agent.py` 改为只用 SDK；`scripts/e2e_sdk.py` 只经 SDK 走完全部能力；README.md
+- W11 全站响应式复核写进 `e2e_pages.py` 的 `sweep()`：13 个页面状态 × 两个宽度；控制台错误按导航时刻的时间戳过滤（上一页的日志会晚一步写进来）
+- W12 `scripts/verify_public.sh`：对线上做真实验证（18 项），不要求库是空的；部署流程 = `deploy_ecs.sh` → `verify_public.sh`
 
 ### Dead Ends
 - autodev 的停止钩子在这个环境里不工作（它依赖对话记录里的 `role` 字段）
@@ -116,7 +118,7 @@ scripts/e2e_local.sh
   液态金属不应大面积使用、渐变要克制
 
 ## Current Best
-- metric: 23 / 27
+- metric: 26 / 27
 - Baseline: 11
 
 ## Ideas Backlog（按这个顺序做，一个 waypoint 做一条）
