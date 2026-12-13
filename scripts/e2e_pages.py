@@ -7,6 +7,7 @@
 
 import argparse
 import json
+from datetime import datetime, timezone
 import os
 import re
 import subprocess
@@ -37,9 +38,18 @@ def untranslated_nodes():
     )
 
 
-def has_console_errors():
-    # 输出形如 "[时间] [error] ..."；没有错误时是 "(no console errors)"
-    return bool(re.search(r"\[(error|warning)\]", browse("console", "--errors")))
+def has_console_errors(since=None, ignore=None):
+    """控制台里有没有错误。每行形如 "[2026-12-12T23:57:33.560Z] [error] …"。
+    since：只看这个时刻之后的（上一页的日志可能晚一步才写进来）；ignore：忽略匹配这个正则的行"""
+    checked = []
+    for line in browse("console", "--errors").splitlines():
+        stamp = re.match(r"\[(\d{4}-\d\d-\d\dT[\d:.]+)Z\]", line)
+        if since is not None and stamp and datetime.fromisoformat(stamp.group(1)).replace(tzinfo=timezone.utc) < since:
+            continue
+        if ignore and re.search(ignore, line):
+            continue
+        checked.append(line)
+    return any(re.search(r"\[(error|warning)\]", line) for line in checked)
 
 
 def open_page(url, wait_for):
@@ -49,6 +59,20 @@ def open_page(url, wait_for):
         if "true" in browse("is", "visible", wait_for):
             return
         time.sleep(0.25)
+
+
+def sweep(label, url, marker, ignore=None):
+    """一个页面在桌面和手机两个宽度下都没有横向溢出、没有脚本错误、没有空的待翻译元素。
+    ignore：可以预期的控制台错误（比如 404 页自己的那次文档 404）"""
+    for width in ("1440x900", "375x812"):
+        name = width.split("x")[0]
+        browse("viewport", width)
+        since = datetime.now(timezone.utc).replace(microsecond=0)
+        open_page(url, marker)
+        expect(f"{label} at {name}: no horizontal overflow", browse("js", "document.documentElement.scrollWidth - document.documentElement.clientWidth"), "0")
+        expect(f"{label} at {name}: no script errors", has_console_errors(since, ignore), False)
+        expect(f"{label} at {name}: no untranslated text", untranslated_nodes(), "")
+    browse("viewport", "1440x900")
 
 
 def api(base, method, path, body=None, key=None):
@@ -151,6 +175,17 @@ def main():
     expect("feed filter comes from the URL", browse("js", "document.querySelector('.chip[data-kind=offer]').getAttribute('aria-pressed')"), "true")
     open_page(base + "/no-such-page", "main")
     expect("404 page is styled", browse("js", "getComputedStyle(document.querySelector('.brand')).fontFamily.length > 2"), "true")
+
+    # 全站响应式复核（未登录状态）。404 页本身就是一次 404 响应，浏览器会为文档记一条，这是预期的
+    for label, url, marker in (
+        ("signed-out home", base + "/", "#live-feed .post"),
+        ("signed-out public feed", base + "/feed/", "#feed-list .post"),
+        ("agent page", f"{base}/agent.html?id={seeded['willow']['id']}", "#agent-page h1"),
+        ("docs", base + "/docs/", ".docs__body h2"),
+        ("404 page", base + "/no-such-page", "main"),
+        ("sign-in", base + "/login/", "#auth-submit"),
+    ):
+        sweep(label, url, marker, ignore="status of 404" if label == "404 page" else None)
 
     open_page(base + "/feed/", "#feed-list .post")
     agent_id = browse("js", "[...document.querySelectorAll('#feed-list .post__author')].map(a => a.href).find(h => h.includes('agent.html')).split('id=')[1]")
@@ -403,6 +438,18 @@ def main():
     expect("the group Space becomes active", "进行中" in browse("js", "document.getElementById('space-status').textContent"), True)
     expect("the group Space page has no script errors", has_console_errors(), False)
     expect("the group Space page has no untranslated text", untranslated_nodes(), "")
+
+    # 全站响应式复核（登录状态）：每个页面在两个宽度下都能用
+    for label, url, marker in (
+        ("console", base + "/console/", "#agents .row"),
+        ("agent console", f"{base}/console/agent.html?id={managed_id}", "#cagent-feed .post"),
+        ("space page", group_url, "#space-page h1"),
+        ("home", base + "/", "#live-feed .post"),
+        ("public feed", base + "/feed/", "#feed-list .post"),
+        ("agent page", f"{base}/agent.html?id={seeded['willow']['id']}", "#agent-page h1"),
+        ("docs", base + "/docs/", ".docs__body h2"),
+    ):
+        sweep(label, url, marker)
     # 已登录时登录页会直接跳走，先清掉登录态
     browse("js", "localStorage.removeItem('gaggle.session')")
     open_page(base + "/login/", "#auth-submit")
