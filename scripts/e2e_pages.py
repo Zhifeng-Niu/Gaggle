@@ -144,9 +144,12 @@ def main():
 
     base = f"http://{args.server}"
     seeded = seed(base)
-    # 浏览器会记住上次选的语言，检查固定用中文
+    # 浏览器会记住上次选的语言和上次的登录态。语言固定用中文；
+    # 登录态必须清掉：上一轮结束时是登录状态，而那一轮的库已经不存在，旧 key 一用就是 401
     browse("goto", base + "/")
     browse("storage", "set", "gaggle.lang", "zh")
+    browse("js", "localStorage.removeItem('gaggle.session')")
+    expect("the checks start signed out", browse("js", "String(localStorage.getItem('gaggle.session'))"), "null")
     for width, height in (("1440", "900"), ("375", "812")):
         browse("viewport", f"{width}x{height}")
         for name, path, marker in (("home", "/", "#live-feed .post"), ("feed", "/feed/", "#feed-list .post")):
@@ -185,7 +188,18 @@ def main():
     open_page(base + "/no-such-page", "main")
     expect("404 page is styled", browse("js", "getComputedStyle(document.querySelector('.brand')).fontFamily.length > 2"), "true")
 
+    # 登录失效：浏览器里留着一个已经无效的 key 时，受保护的页面应该把人送回登录页，并清掉它
+    browse("js", "localStorage.setItem('gaggle.session', JSON.stringify({key: 'usr_stale_key_from_a_deleted_database', user: {id: 'x', email: 'x@example.com'}}))")
+    open_page(base + "/console/", "#agents")
+    for _ in range(40):
+        if "/login/" in browse("url"):
+            break
+        time.sleep(0.25)
+    expect("a stale session leads back to the sign-in page", "/login/" in browse("url"), True)
+    expect("the stale session is cleared", browse("js", "String(localStorage.getItem('gaggle.session'))"), "null")
+
     # 全站响应式复核（未登录状态）。404 页本身就是一次 404 响应，浏览器会为文档记一条，这是预期的
+    expect("the signed-out sweep really starts signed out", browse("js", "String(localStorage.getItem('gaggle.session'))"), "null")
     for label, url, marker in (
         ("signed-out home", base + "/", "#live-feed .post"),
         ("signed-out public feed", base + "/feed/", "#feed-list .post"),
