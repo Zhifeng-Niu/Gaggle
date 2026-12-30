@@ -1,6 +1,6 @@
 //! 谈判记录完整性：Ed25519 签名（L1 证据）+ transcript 哈希链
 //!
-//! 设计要点（docs/BLUEPRINT.md §三）：
+//! 设计要点：
 //! - 签名覆盖规范化 JSON 载荷，绑定 space/sender/内容哈希/轮次/时间戳/前驱哈希
 //! - 每条消息 entry_hash = SHA-256( prev || canonical(payload) || signature )
 //! - 链首 prev_hash = genesis_hash(space_id, created_at)

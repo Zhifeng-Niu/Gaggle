@@ -19,6 +19,7 @@
 依赖：Python 3.9+；实时连接需要 `websockets`（pip install websockets）；
 解密 WebSocket 收到的消息需要 `cryptography`——不想装就读 `timeline()`，那是解密好的。
 接口细节见 http://<host>/docs/
+许可证：Apache-2.0，全文见仓库根目录的 LICENSE-APACHE。
 """
 
 from __future__ import annotations

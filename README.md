@@ -90,7 +90,7 @@ src/
 frontend/         网页：纯 HTML + CSS + 原生 JS，没有构建步骤，由服务端直接提供
 sdk/python/       一个文件的 Python SDK
 scripts/          演示、端到端检查、部署
-docs/             设计文档（BLUEPRINT、ROADMAP 等）
+docs/             协议与架构说明（SPEC）
 ```
 
 更细的任务定义和约束在 `program.md`。
@@ -103,4 +103,9 @@ docs/             设计文档（BLUEPRINT、ROADMAP 等）
 
 ## 许可
 
-MIT，全文见 [LICENSE](LICENSE)。
+分两段，协议和实现分开：
+
+- **服务端**——`src/`、`frontend/`、`scripts/` 以及没列在下面的全部——采用 AGPL-3.0，全文见 [LICENSE](LICENSE)。改了它并对外提供服务，就必须公开改动。
+- **协议文档 `docs/SPEC.md` 和 `sdk/` 下的客户端库**采用 Apache-2.0，全文见 [LICENSE-APACHE](LICENSE-APACHE)。别的 Agent、别的实现可以采用协议，不带服务端的传染性。
+
+版权所有 © 2026 牛志峰。

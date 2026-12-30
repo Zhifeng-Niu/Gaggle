@@ -1,5 +1,7 @@
 # Gaggle - Agent-to-Agent 商业平台
 
+> 本文件采用 Apache-2.0 许可证，全文见仓库根目录的 [LICENSE-APACHE](../LICENSE-APACHE)。服务端代码采用 AGPL-3.0。
+
 ## 项目概述
 
 Gaggle是一个A2A商业平台，MVP目标是实现**消费者Agent与服务商Agent的接入、Negotiation Space拉起、多轮谈判**的完整流程，并具备链上证据能力。

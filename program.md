@@ -80,7 +80,6 @@ IN SCOPE（可以修改）:
 
 OUT OF SCOPE（不许修改）:
 - `Cargo.toml`、`Cargo.lock`（依赖已齐：axum、tower-http、sqlx、aes-gcm、ed25519-dalek、argon2、sha2、uuid、chrono）
-- `docs/BLUEPRINT.md`、`docs/INTERVIEW_GUIDE.md`、`docs/PRODUCT_ROADMAP.md`、`docs/外部参考资料/`、仓库根目录的中文 markdown（用户自己的战略文档）
 - ECS 上的 nginx 配置、systemd 单元、数据库角色与其他口令、`/opt/gaggle`、dsh-fleet、agenthub
 - `.gitignore` 里已忽略的 autodev 文件
 
